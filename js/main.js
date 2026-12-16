@@ -345,10 +345,23 @@ window.SC = window.SC || {};
     e.t += dt;
   }
   function stepPeer(e, dt) {
-    if (e.pose !== 'stand') { e.moving = false; e.t += dt; return; }
+    if (e.pose !== 'stand') { e.moving = false; e.ppath = null; e.t += dt; return; }
+    if (e.ppath && e.ppath.length) {        // they clicked somewhere: walk their route locally at walking speed
+      let left = WALK_SPEED * dt; e.moving = true;
+      while (left > 0 && e.ppath.length) {
+        const p = e.ppath[0], dx = p[0] - e.x, dy = p[1] - e.y, d = Math.hypot(dx, dy);
+        if (d > 0.04) e.dir = SC.dirFromWorld(dx, dy);
+        if (d <= left) { e.x = p[0]; e.y = p[1]; e.ppath.shift(); left -= d; } else { e.x += dx / d * left; e.y += dy / d * left; left = 0; }
+      }
+      e.t += dt; return;
+    }
     const dx = e.tx - e.x, dy = e.ty - e.y, d = Math.hypot(dx, dy);
-    if (d > 4) { e.x = e.tx; e.y = e.ty; } else { const k = Math.min(1, dt * 9); e.x += dx * k; e.y += dy * k; }
-    e.moving = d > 0.04;
+    if (d > 4) { e.x = e.tx; e.y = e.ty; }
+    else if (d > 0.02) {                    // keyboard walking: glide at a steady pace toward the latest spot
+      const sp = Math.max(WALK_SPEED * 1.05, d * 3) * dt, k = Math.min(1, sp / d);
+      e.x += dx * k; e.y += dy * k;
+    }
+    e.moving = d > 0.06;
     e.dir = e.moving ? SC.dirFromWorld(dx, dy) : e.pdir;
     e.t += dt;
   }
@@ -673,6 +686,13 @@ window.SC = window.SC || {};
   const fmtClock = (s) => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(ss).padStart(2, '0'); };
 
   /* ================================ networking ================================ */
+  function routeSnap() {                    // while walking a clicked route, send the route once instead of a stream of positions
+    if (!me.path.length || me.slide) { me.pwSnap = null; return null; }
+    const end = me.path[me.path.length - 1], r2 = (v) => Math.round(v * 100) / 100;
+    const s = me.pwSnap;
+    if (!s || s.ex !== end[0] || s.ey !== end[1]) me.pwSnap = { ex: end[0], ey: end[1], v: [r2(me.x), r2(me.y)].concat(...me.path.slice(0, 24).map((q) => [r2(q[0]), r2(q[1])])) };
+    return me.pwSnap.v;
+  }
   function presencePayload() {
     if (!me) return null;
     const c = {
@@ -683,8 +703,10 @@ window.SC = window.SC || {};
       m: me.msg || '', mt: me.msgMt || 0, hold: me.hold ? me.hold.item : '', o: me.ordering ? String(me.ordering) : '',
       sn: me.snack ? me.snack.item : '', ac: me.arcade || '',
       wk: Math.floor(weekSec / 60), wid: weekId, sk: curStreak(),
+      pw: routeSnap(),
       bg: me.goal && me.goal.type === 'bed' && me.goal.bed ? me.goal.bed.id : null,     // the bed I'm walking to
     };
+    if (c.pw) { c.x = c.pw[0]; c.y = c.pw[1]; } else delete c.pw;
     if (me.sip && clock < me.sip.until) c.sp = me.sip.slot === 'hold' ? 1 : 2;
     if (me.rx && clock - me.rx.t < RX_TIME) c.rx = [me.rx.id, me.rxTs];
     if (gift.out.length) c.gf = gift.out.slice(0, 4).map((o) => [o.to, o.g, o.it, o.left]);
@@ -737,6 +759,17 @@ window.SC = window.SC || {};
       if (humans() >= 5) dismissBots();
     }
     e.name = name; e.look = lookOf(d.l); e.tx = x; e.ty = y;
+    if (Array.isArray(d.pw) && d.pw.length >= 4 && d.pw.length <= 52 && d.pw.every((v) => typeof v === 'number' && isFinite(v))) {
+      const key = d.pw.join(',');
+      if (key !== e.pwKey) {
+        e.pwKey = key;
+        const pts = []; for (let k = 2; k + 1 < d.pw.length; k += 2) pts.push([clamp(d.pw[k], 0, MW), clamp(d.pw[k + 1], 0, MH)]);
+        if (Math.hypot(e.x - x, e.y - y) > 3) { e.x = x; e.y = y; }          // too far off: start from where they started
+        e.ppath = pts;
+      }
+      const last = e.ppath && e.ppath.length ? e.ppath[e.ppath.length - 1] : null;
+      if (last) { e.tx = last[0]; e.ty = last[1]; }
+    } else { e.ppath = null; e.pwKey = ''; }
     e.mode = d.mode === 'f' ? 'focus' : 'chill';
     e.fm = clamp(Math.floor(num(d.fm, 0)), 0, 1e7);
     e.wk = d.wid === weekId ? clamp(Math.floor(num(d.wk, 0)), 0, 10080) : 0;
