@@ -233,7 +233,7 @@ window.SC = window.SC || {};
 
   /* ================================ occupancy + movement ================================ */
   function seatUser(s, not) { for (const e of ents.values()) if (e !== not && (e.seat === s || (e.goal && e.goal.seat === s))) return e; return null; }
-  function bedUser(b, not) { for (const e of ents.values()) if (e !== not && (e.bed === b || (e.goal && e.goal.bed === b))) return e; return null; }
+  function bedUser(b, not) { for (const e of ents.values()) if (e !== not && (e.bed === b || (e.goal && e.goal.bed === b) || e.bedClaim === b)) return e; return null; }
   function freeBed(e) {
     let best = null, bd = 1e9;
     for (const b of BEDS) { if (bedUser(b, e)) continue; const ap = approachOf(b); if (!ap) continue; const d = Math.hypot(ap[0] + 0.5 - e.x, ap[1] + 0.5 - e.y); if (d < bd) { bd = d; best = b; } }
@@ -293,7 +293,12 @@ window.SC = window.SC || {};
       startSlide(e, s.i + 0.5, s.j + 0.5, () => { if (e.seat !== s) return; e.pose = 'sit'; e.since = clock; onSat(e); });
     } else if (g.type === 'bed') {
       const b = g.bed;
-      if (bedUser(b, e)) { if (e === me) toast('That bed is taken.'); return; }
+      if (bedUser(b, e)) {                    // someone got there first (e.g. a classmate logging off at the same time): try the next bed
+        const nb = freeBed(e);
+        if (nb && goBed(e, nb)) return;
+        if (e === me) { toast('Every bed is taken right now.'); if (me.loggingOff) cancelLogoff(); }
+        return;
+      }
       e.bed = b; const p = bedPos(b);
       startSlide(e, p[0], p[1], () => { if (e.bed !== b) return; e.pose = 'sleep'; e.since = clock; onSlept(e); });
     } else if (g.type === 'order') onOrderSpot(e);
@@ -678,6 +683,7 @@ window.SC = window.SC || {};
       m: me.msg || '', mt: me.msgMt || 0, hold: me.hold ? me.hold.item : '', o: me.ordering ? String(me.ordering) : '',
       sn: me.snack ? me.snack.item : '', ac: me.arcade || '',
       wk: Math.floor(weekSec / 60), wid: weekId, sk: curStreak(),
+      bg: me.goal && me.goal.type === 'bed' && me.goal.bed ? me.goal.bed.id : null,     // the bed I'm walking to
     };
     if (me.sip && clock < me.sip.until) c.sp = me.sip.slot === 'hold' ? 1 : 2;
     if (me.rx && clock - me.rx.t < RX_TIME) c.rx = [me.rx.id, me.rxTs];
@@ -742,6 +748,7 @@ window.SC = window.SC || {};
     if (seat && seat !== e.seat) yieldSpot(seat, e, false);
     if (bed && bed !== e.bed) yieldSpot(bed, e, true);
     e.seat = seat; e.bed = bed;
+    e.bedClaim = !bed && d.bg != null ? bedById.get(String(d.bg).slice(0, 60)) || null : null;
     e.pose = seat ? 'sit' : bed ? 'sleep' : 'stand';
     if (seat) { e.x = e.tx = seat.i + 0.5; e.y = e.ty = seat.j + 0.5; e.dir = SC.FACE[seat.facing] || 0; }
     else if (bed) { const bp = bedPos(bed); e.x = e.tx = bp[0]; e.y = e.ty = bp[1]; }
