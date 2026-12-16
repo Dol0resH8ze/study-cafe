@@ -5,12 +5,6 @@ checkers and arcade games, draw on the shared whiteboard, and log off to sleep i
 
 It is a static site (no build step). Multiplayer runs on Supabase Realtime.
 
-## Run it on Vercel
-1. Make a free project at https://supabase.com. In Project Settings → API copy the **Project URL** and the **anon public** key.
-2. Put them in `js/config.js` (`supabaseUrl`, `supabaseAnonKey`) and commit.
-3. On https://vercel.com: Add New → Project → import this repository. Framework preset: **Other**. No build command, output directory `.`.
-4. Share the Vercel link. Everyone on the same link is in the same cafe. Add `?room=anything` to make a separate cafe.
-
 ## Test locally
 Serve the folder with any static server, e.g. `npx serve .`, and open it in two browser windows.
 
