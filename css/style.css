@@ -442,3 +442,6 @@ input::placeholder{color:#8d7765}
  .wbacts{margin-left:0}
  .wbc{width:30px;height:30px;min-height:30px}
 }
+.sleptz{color:#ff9a8a;font-weight:600;animation:zpulse 1.6s ease-in-out infinite}
+@keyframes zpulse{50%{color:#ffd0c8}}
+@media (prefers-reduced-motion:reduce){.sleptz{animation:none}}

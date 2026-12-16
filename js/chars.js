@@ -433,7 +433,7 @@
       string: ramp(P.mix(L.topC, '#f2ece0', 0.6)),
       cup: ramp('#e7e1d6'), lid: ramp('#f4f0e8'), sleeve: ramp('#b0835a'),
       cover: ramp('#7c3b35'), pages: ramp('#efe6d2'),
-      eye: '#211816',
+      eye: L.zombie ? '#e8473a' : '#211816',
       brow: lightHair ? P.shade(L.hairC, -0.38) : (L.hair === 'bald' ? P.shade(L.skin, -0.45) : P.shade(L.hairC, -0.2)),
       lip: P.mix(P.shade(L.skin, -0.22), '#8c3a3a', L.body === 'f' ? 0.35 : 0.18),
       frame: '#2b272c', lens: '#b9c8cf',
@@ -741,6 +741,8 @@
       if ((hold === 'cup' || hold === 'snack') && s === 1) { p = 0.2; fl = 1.45; abd = 0.1; inw = 0.3; }
       if ((hold === 'sip' || hold === 'bite') && s === 1) { p = 1.15; fl = 1.75; abd = 0.05; inw = 0.62; }   // raised to the mouth
       if (hold === 'book') { p = 0.32; fl = 1.2; abd = 0.04; inw = 0.55; }
+      if (hold === 'zombie') { p = 1.42 + s * 0.07; fl = 0.1; abd = 0.07; inw = 0.04; }                 // arms out in front
+      if (hold === 'zbash') { p = s === 1 ? 2.05 : 1.15; fl = s === 1 ? 0.35 : 0.1; abd = 0.08; inw = 0.08; }   // one arm raised to bang
       const ud = nrm([s * Math.sin(abd), Math.sin(p) * Math.cos(abd), -Math.cos(p) * Math.cos(abd)]);
       const el = madd(sh, ud, upL);
       const fp = p + fl;
@@ -931,12 +933,12 @@
 
   function drawCharacter(ctx, look, px, py, opts) {
     const o = opts || {};
-    const L = cleanLook(look);
+    const L = o.raw ? look : cleanLook(look);
     const lk = lookKey(L);
     const sit = o.pose === 'sit';
     const dir = (((Math.round(+o.dir) || 0) % 8) + 8) % 8;
     const t = +o.t || 0;
-    const hold = o.holding === 'cup' || o.holding === 'book' || o.holding === 'snack' || o.holding === 'sip' || o.holding === 'bite' ? o.holding : null;
+    const hold = ['cup', 'book', 'snack', 'sip', 'bite', 'zombie', 'zbash'].indexOf(o.holding) >= 0 ? o.holding : null;
     const snackC = (hold === 'snack' || hold === 'bite') && typeof o.snackC === 'string' && /^#[0-9a-fA-F]{6}$/.test(o.snackC) ? o.snackC.toLowerCase() : '#e0b04a';
     const seatZ = sit ? clamp(Math.round(o.seatZ != null && isFinite(+o.seatZ) ? +o.seatZ : SC.Z.seat), 2, 30) : 0;
     const walking = !sit && !!o.moving;
@@ -979,5 +981,20 @@
     ctx.globalAlpha = pa;
   }
 
-  SC.chars = { OPTIONS, randomLook, cleanLook, drawCharacter, drawLying, tagLift };
+  /* Zombie easter egg: shuffling night visitors with grey-green skin, red eyes and drab clothes. */
+  const ZLOOKS = [];
+  for (let k = 0; k < 8; k++) {
+    const r = (n) => (k * 7 + n * 13) % n;
+    const L = cleanLook({ body: k % 3 === 1 ? 'f' : 'm', hair: ['short', 'buzz', 'long', 'bald', 'curly', 'bob', 'swept', 'pony'][k], hairC: ['#3d281b', '#221a16', '#5b3a23', '#8e8a85'][r(4)],
+      top: ['tee', 'shirt', 'hoodie', 'jacket', 'sweater'][r(5)], topC: ['#4b4c52', '#555b3b', '#6e6a3d', '#5b4433', '#3b3d43', '#879877'][r(6)],
+      bottom: 'pants', botC: ['#26262b', '#4b4c52', '#5b4433', '#28314b'][r(4)], shoes: '#2c2928', acc: 'none' });
+    L.skin = ['#93a77f', '#7f9671', '#a3ab88', '#8a9c7c'][k % 4]; L.zombie = true;
+    ZLOOKS.push(L);
+  }
+  function drawZombie(ctx, n, px, py, o) {
+    o = o || {};
+    drawCharacter(ctx, ZLOOKS[((n | 0) % ZLOOKS.length + ZLOOKS.length) % ZLOOKS.length], px, py,
+      { raw: true, dir: o.dir, moving: !!o.moving, t: (+o.t || 0) * 0.45, holding: o.bash ? 'zbash' : 'zombie', alpha: o.alpha });
+  }
+  SC.chars = { OPTIONS, randomLook, cleanLook, drawCharacter, drawLying, tagLift, drawZombie };
 })(window.SC);

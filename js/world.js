@@ -145,7 +145,8 @@ window.SC = window.SC || {};
   run('bench', 12, 20, 'y', 2, { f: 'E' }); put('lampFloor', 17, 21); put('plant', 17, 26, { v: 3 });
   put('umbrella', 12, 28); put('coatrack', 17, 28); put('plant', 12, 26, { v: 0 });
   deco(11, 19, 'x', 'hang', 3); deco(11, 20, 'x', 'frame', 0); deco(11, 21, 'x', 'notice', 3); deco(11, 22, 'x', 'sconce');
-  deco(11, 25, 'x', 'sconce'); deco(11, 26, 'x', 'mirror'); deco(11, 27, 'x', 'hooks'); deco(11, 28, 'x', 'hooks', 1);
+  deco(11, 25, 'x', 'alarm'); deco(11, 26, 'x', 'mirror');
+  inter('alarm', 'Night alarm', 11, 25, [12, 25]); deco(11, 27, 'x', 'hooks'); deco(11, 28, 'x', 'hooks', 1);
 
   /* ===== TABLE GAMES  i 0..10, j 19..28  (four tables, shelves of games) */
   gtable(3, 22, 'NS'); gtable(7, 22, 'NS'); gtable(3, 26, 'EW'); gtable(7, 26, 'EW');
@@ -361,6 +362,14 @@ window.SC = window.SC || {};
           for (let l = 2; l < hh - 1; l += 2) f(u + 0.03, u + w - 0.04, z + l, z + l + 0.6, '#8a7a6a');
           const p = pt(u + w / 2, z + hh - 1); PX(c, p[0], p[1], ['#c0392b', '#2e6da4', '#e0b030'][q % 3]);
         }
+        break;
+      }
+      case 'alarm': {                     // a night alarm box: hazard-striped plate with a big red button
+        f(0.2, 0.8, 30, 50, '#3a3d42'); f(0.22, 0.78, 31, 49, '#e2b23a');
+        for (let q = 0; q < 6; q++) { const u = 0.22 + q * 0.1; f(u, u + 0.05, 31, 33, '#24262a'); f(u + 0.03, u + 0.08, 47, 49, '#24262a'); }
+        f(0.28, 0.72, 33.5, 46.5, '#5d6168'); f(0.28, 0.72, 46, 46.5, '#8a8f96');
+        const p = pt(0.5, 39.5); P.ellipse(c, p[0], p[1] + 1, 4.2, 3.6, '#2a1414'); P.ellipse(c, p[0], p[1], 4, 3.4, '#c8322c'); P.ellipse(c, p[0] - 1, p[1] - 1, 1.6, 1.2, '#f08a7a');
+        f(0.3, 0.7, 51, 54, '#f2ecd9'); f(0.34, 0.66, 52, 53, '#c8322c');
         break;
       }
       case 'sconce': {

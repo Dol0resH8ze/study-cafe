@@ -80,8 +80,7 @@ window.SC = window.SC || {};
     tapG.gain.setTargetAtTime(0.42 * (1 - o), t, k);
     master.gain.setTargetAtTime(on ? vol : 0, t, now ? 0.6 : 0.25);
   }
-  function start() {
-    if (!on) return false;
+  function start() {                        // makes the audio context (needs a user gesture); rain is silent while off
     try {
       if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false; ac = new AC(); }
       build();
@@ -90,8 +89,34 @@ window.SC = window.SC || {};
       return true;
     } catch (e) { return false; }
   }
+  /* One-shot sound effects (zombie easter egg). kind: 'thump' | 'bash' | 'groan' | 'zap'; v 0..1; pan -1..1. */
+  let noiseBuf = null;
+  function sfx(kind, v, pan) {
+    if (!ac || ac.state !== 'running') return false;
+    if (!noiseBuf) { const n = Math.floor(ac.sampleRate * 0.6); noiseBuf = ac.createBuffer(1, n, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; }
+    const t = ac.currentTime + 0.01, out = gain(Math.max(0, Math.min(1, +v || 0)) * vol * 1.6);
+    let tail = out;
+    if (ac.createStereoPanner) { const pn = ac.createStereoPanner(); pn.pan.value = Math.max(-1, Math.min(1, +pan || 0)); out.connect(pn); tail = pn; }
+    tail.connect(ac.destination);
+    const env = (g, a, peak, dec) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec); };
+    const noise = (f, q, type, peak, dec) => { const src = ac.createBufferSource(); src.buffer = noiseBuf; const bf = filt(type, f, q), g = gain(0); env(g, 0.004, peak, dec); src.connect(bf); bf.connect(g); g.connect(out); src.start(t); src.stop(t + 0.6); };
+    const tone = (type, f0, f1, peak, dur, lp) => {
+      const o = ac.createOscillator(), g = gain(0); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      env(g, 0.006, peak, dur); let n = o; if (lp) { const l = filt('lowpass', lp, 0.7); o.connect(l); n = l; } n.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.05);
+    };
+    if (kind === 'thump') { tone('sine', 120 + Math.random() * 30, 42, 0.9, 0.32); noise(380, 0.7, 'lowpass', 0.55, 0.14); }
+    else if (kind === 'bash') { tone('sine', 150, 48, 0.8, 0.28); noise(900 + Math.random() * 500, 1.1, 'bandpass', 0.9, 0.09); noise(2600, 0.8, 'bandpass', 0.25, 0.05); }
+    else if (kind === 'groan') {
+      const o = ac.createOscillator(), g = gain(0), l = filt('lowpass', 520, 1.2), lfo = ac.createOscillator(), lg = gain(6);
+      o.type = 'sawtooth'; const f = 68 + Math.random() * 30; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 0.78, t + 1.4);
+      lfo.frequency.value = 5.5; lfo.connect(lg); lg.connect(o.frequency);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.35); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
+      o.connect(l); l.connect(g); g.connect(out); o.start(t); lfo.start(t); o.stop(t + 1.6); lfo.stop(t + 1.6);
+    } else if (kind === 'zap') { tone('square', 220, 1500, 0.35, 0.5, 2400); tone('sine', 880, 2200, 0.3, 0.35); noise(5000, 0.8, 'highpass', 0.3, 0.4); }
+    return true;
+  }
   SC.ambience = {
-    start,
+    start, sfx,
     setOn(v) { on = !!v; if (on) start(); else apply(false); },
     isOn: () => on,
     setVolume(v) { vol = Math.max(0, Math.min(1, +v || 0)); apply(false); },

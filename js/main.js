@@ -308,6 +308,7 @@ window.SC = window.SC || {};
       if (it.kind === 'arcade') openArcade(it);
       else if (it.kind === 'vending') openVend();
       else if (it.kind === 'whiteboard') openBoard(it);
+      else if (it.kind === 'alarm') pressAlarm();
       else toast(interLine(it));
     }
   }
@@ -625,7 +626,7 @@ window.SC = window.SC || {};
   }
   function cancelLogoff() { me.loggingOff = false; const off = $('off'); off.disabled = false; off.textContent = 'Log off'; }
   function showSlept(v) {
-    sleptOpen = v; $('slept').hidden = !v;
+    sleptOpen = v; $('slept').hidden = !v; zmSlept();
     const off = $('off'); off.disabled = false; off.textContent = 'Log off';
     if (v) setTimeout(() => tryf('focus', () => $('wake').focus()), 0);
   }
@@ -710,7 +711,9 @@ window.SC = window.SC || {};
     if (me.sip && clock < me.sip.until) c.sp = me.sip.slot === 'hold' ? 1 : 2;
     if (me.rx && clock - me.rx.t < RX_TIME) c.rx = [me.rx.id, me.rxTs];
     if (gift.out.length) c.gf = gift.out.slice(0, 4).map((o) => [o.to, o.g, o.it, o.left]);
-    if (wb.e || wb.next > 1) c.wb = wbPresence();             // once you've drawn, keep sending it so undo and clears reach everyone
+    if (wb.e || wb.next > 1) c.wb = wbPresence();
+    if (zmOn()) c.zm = zm.start;
+    if (zm.kill) c.zk = zm.kill;             // once you've drawn, keep sending it so undo and clears reach everyone
     if (gift.acks.size) c.ga = [...gift.acks.values()].slice(-8).map((a) => [a[0], a[1]]);
     if (dm.ok) {
       c.pk = dm.pk;
@@ -794,6 +797,7 @@ window.SC = window.SC || {};
     if (Array.isArray(d.gf)) tryf('gift.in', () => giftIngest(e, d.gf));
     if (Array.isArray(d.ga)) tryf('gift.acks', () => giftAcks(e, d.ga));
     if (Array.isArray(d.wb)) tryf('wb.in', () => wbIngest(e, d.wb));
+    if (d.zm != null || d.zk != null) tryf('zm.in', () => zmIngest(e, d));
     e.pk = typeof d.pk === 'string' && /^[A-Za-z0-9+/=]{40,120}$/.test(d.pk) ? d.pk : '';
     if (e.pk && Array.isArray(d.pm)) tryf('dm.ingest', () => dmIngest(e, d.pm));
     if (Array.isArray(d.pa)) tryf('dm.acks', () => dmAcks(e, d.pa));
@@ -945,6 +949,7 @@ window.SC = window.SC || {};
   }
   function charDrawables(list) {
     if (SC.pets) tryf('pets.draw', () => SC.pets.drawables(list));
+    tryf('zm.draw', () => zmDrawables(list));
     const hasChars = SC.chars && typeof SC.chars.drawCharacter === 'function';
     for (const e of ents.values()) {
       if (e.pose === 'sleep') { if (!world()) list.push({ d: e.x + e.y, layer: 1, draw: (c) => { const [px, py] = SC.iso(e.x, e.y); if (SC.chars && SC.chars.drawLying) SC.chars.drawLying(c, e.look, px, py, { dir: e.bed && e.bed.dir === 'E' ? 'E' : 'S', z: SC.Z.bed, t: e.t }); } }); continue; }
@@ -1053,6 +1058,7 @@ window.SC = window.SC || {};
   const TAGC = { mint: ['#86cdb0', '#10301f', '#2f6b52'], rose: ['#eba5b8', '#3d1220', '#8a3d55'], sky: ['#93c3ea', '#0f2840', '#3a6a96'],
     lilac: ['#bca7e6', '#241645', '#5f4a91'], gold: ['#ecc85e', '#3a2704', '#8a6514'] };
   function drawOverlays() {
+    tryf('zm.tint', zmTint);
     const arr = [];
     for (const e of ents.values()) { const a = anchorOf(e); arr.push([a[1], e, a]); }
     arr.sort((a, b) => a[0] - b[0]);
@@ -2108,6 +2114,109 @@ window.SC = window.SC || {};
     if (Math.hypot(me.x - (wb.item.i + 0.5), me.y - (wb.item.j + 0.5)) > 3.2) closeBoard();
   }
 
+  /* ================================ zombie night (easter egg) ================================ */
+  // When every real person here has been asleep for ZM_DELAY seconds, zombies shuffle out of the dark and bang on
+  // the outside walls. It keeps going, even after people wake up, until someone presses the Night alarm in the lobby.
+  // Loosely synced through presence: zm = when it started (ms), zk = when the alarm was last pressed (ms).
+  // Zombie positions are a pure function of (start time, seconds since), so every screen shows the same night.
+  const ZM_DELAY = 25, ZM_N = 12;
+  const zm = { start: 0, kill: 0, sleepT: 0, armed: true, z: [], fade: 0, nextGroan: 0, by: '' };
+  const zmOn = () => zm.start > zm.kill;
+  function allAsleep() {
+    if (!me || me.pose !== 'sleep') return false;
+    for (const e of ents.values()) if ((e.kind === 'peer' || e.kind === 'ghost') && e.pose !== 'sleep') return false;
+    return true;
+  }
+  function zmBuild() {
+    const rnd = SC.rng ? SC.rng(zm.start % 2147483647) : Math.random, z = [];
+    for (let k = 0; k < ZM_N; k++) {
+      const south = rnd() < 0.62;          // the two sides that face the camera
+      const tx = south ? 1.5 + rnd() * (MW - 3) : MW + 0.5;
+      const ty = south ? (tx > 12.5 && tx < 18.5 ? MH + 1.4 : MH + 0.5) : 1.5 + rnd() * (MH - 3);   // stay out on the step by the front door
+      const far = 6 + rnd() * 4, side = (rnd() - 0.5) * 6;
+      const sx = south ? tx + side : tx + far, sy = south ? ty + far : ty + side;
+      const d = Math.hypot(tx - sx, ty - sy);
+      z.push({ n: k, sx, sy, tx, ty, d, delay: rnd() * 14, sp: 0.45 + rnd() * 0.25, per: 1.5 + rnd() * 1.1, ph: rnd(), face: south ? SC.dirFromWorld(0, -1) : SC.dirFromWorld(-1, 0), lastHit: -1 });
+    }
+    zm.z = z;
+  }
+  function zmPos(q, el) {                   // where zombie q is el seconds into the night
+    const w = el - q.delay;
+    if (w <= 0) return null;
+    const f = Math.min(1, (w * q.sp) / q.d);
+    const x = q.sx + (q.tx - q.sx) * f, y = q.sy + (q.ty - q.sy) * f;
+    if (f < 1) return { x, y, walk: true, dir: SC.dirFromWorld(q.tx - q.sx, q.ty - q.sy), alpha: Math.min(1, w / 2.5), t: w };
+    const b = w - q.d / q.sp, cyc = b / q.per + q.ph, hit = Math.floor(cyc);
+    return { x, y, walk: false, dir: q.face, bash: cyc - hit < 0.28, hit, alpha: 1, t: w };
+  }
+  function zmStart(ts, quiet) {
+    zm.start = ts; zm.armed = false; zm.fade = 0; zmBuild();
+    zm.nextGroan = clock + 6;
+    if (!quiet) { addLog('', 'Something is moving outside in the dark…', { sys: true }); toast('You hear shuffling outside…'); }
+    zmSlept(); pushPresence(true);
+  }
+  function zmKill(ts, who) {
+    zm.kill = Math.max(zm.kill, ts); zm.fade = clock; zm.by = who || '';
+    const amb = SC.ambience; if (amb && amb.sfx) tryf('zap', () => amb.sfx('zap', 0.8, 0));
+    zmSlept(); pushPresence(true);
+  }
+  function zmSlept() { const el = $('sleptZ'); if (el) el.hidden = !zmOn(); }
+  function pressAlarm() {
+    if (!zmOn()) { toast(pick(['The night alarm is quiet. Nothing out there… yet.', 'You hover over the big red button. Better save it for a real emergency.'])); return; }
+    zmKill(Date.now(), me.name);
+    toast('Night alarm! Floodlights blaze and the zombies scatter.', 'good');
+    addLog('', 'You hit the night alarm. The zombies are gone.', { sys: true });
+  }
+  function zmIngest(e, d) {
+    const now = Date.now();
+    const zk = num(d.zk, 0), zs = num(d.zm, 0);
+    if (zk > zm.kill && zk < now + 60000) {
+      const was = zmOn(); zm.kill = zk;
+      if (was && !zmOn()) { zm.fade = clock; addLog('', e.name + ' hit the night alarm. The zombies are gone.', { sys: true }); toast(e.name + ' hit the night alarm!', 'good'); const amb = SC.ambience; if (amb && amb.sfx) tryf('zap', () => amb.sfx('zap', 0.6, 0)); zmSlept(); }
+    }
+    if (zs > zm.start && zs > zm.kill && zs < now + 60000) zmStart(zs, !e.seenFirst);
+  }
+  function zmTick(dt) {
+    if (!allAsleep()) { zm.sleepT = 0; zm.armed = true; }
+    else if (!zmOn() && zm.armed) { zm.sleepT += dt; if (zm.sleepT >= ZM_DELAY) zmStart(Date.now()); }
+    if (!zmOn() || !zm.z.length || !me) return;
+    const el = (Date.now() - zm.start) / 1000, amb = SC.ambience, snd = amb && amb.sfx;
+    let n = 0;
+    for (const q of zm.z) {
+      const p = zmPos(q, el); if (!p || p.walk) continue;
+      if (p.hit !== q.lastHit) {
+        const fresh = q.lastHit >= 0; q.lastHit = p.hit;
+        if (fresh && snd && n < 3) {
+          const dist = Math.hypot(p.x - me.x, p.y - me.y), v = clamp(1.15 - dist / 26, 0.12, 1) * 0.55;
+          const pan = clamp((SC.iso(p.x, p.y)[0] - SC.iso(me.x, me.y)[0]) / 420, -0.9, 0.9);
+          tryf('zsfx', () => amb.sfx(Math.random() < 0.45 ? 'bash' : 'thump', v, pan)); n++;
+        }
+      }
+    }
+    if (snd && clock > zm.nextGroan) { zm.nextGroan = clock + 5 + Math.random() * 7; if (el > 6) tryf('groan', () => amb.sfx('groan', 0.35, (Math.random() - 0.5) * 1.4)); }
+  }
+  function zmDrawables(list) {
+    const fading = !zmOn() && zm.fade && clock - zm.fade < 1.6;
+    if ((!zmOn() && !fading) || !zm.z.length || !(SC.chars && SC.chars.drawZombie)) return;
+    const el = ((fading ? zm.kill : Date.now()) - zm.start) / 1000, fa = fading ? 1 - (clock - zm.fade) / 1.6 : 1;
+    for (const q of zm.z) {
+      const p = zmPos(q, el); if (!p) continue;
+      const a = p.alpha * fa;
+      list.push({ d: p.x + p.y, layer: 1, draw: (c) => { const [px, py] = SC.iso(p.x, p.y); SC.chars.drawZombie(c, q.n, Math.round(px), Math.round(py), { dir: p.dir, moving: p.walk, t: p.t, bash: p.bash, alpha: a }); } });
+    }
+    if (zmOn()) {                            // the night alarm pulses so people know where to go
+      const k = 0.5 + 0.5 * Math.sin(clock * 5);
+      list.push({ d: 12 + 25.5 + 0.2, layer: 3, draw: (c) => { const [px, py] = SC.iso(12.02, 25.5, 39.5); const pa = c.globalAlpha; c.globalAlpha = pa * (0.25 + 0.45 * k); c.fillStyle = '#ff4a3a'; c.beginPath(); c.ellipse(px, py, 7 + 3 * k, 6 + 3 * k, 0, 0, 6.283); c.fill(); c.globalAlpha = pa; } });
+    }
+  }
+  function zmTint() {                        // a cold green vignette while they're out there
+    if (!zmOn()) return;
+    const w = cv.width, h = cv.height, k = 0.85 + 0.15 * Math.sin(clock * 1.3);
+    const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.2, w / 2, h / 2, Math.max(w, h) * 0.62);
+    g.addColorStop(0, 'rgba(20,70,30,0.06)'); g.addColorStop(1, 'rgba(12,60,24,' + (0.62 * k).toFixed(3) + ')');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  }
+
   /* ================================ loop ================================ */
   function step(dt) {
     clock += dt;
@@ -2136,6 +2245,7 @@ window.SC = window.SC || {};
     hudT += dt;
     if (hudT > 0.25) { hudT = 0; tryf('hud', () => { hudTimer(); hudRank(); renderWho(); hudStatus(); if (cardFor) placeCard(); if (isMobile()) layoutFree(); }); tryf('ambience', ambTick); tryf('gifts', giftTick); tryf('rx', rxTick); tryf('items', () => renderItems(false)); tryf('wb.walk', wbWalkAway); }
     tryf('wb', wbTick);
+    tryf('zm', () => zmTick(dt));
   }
   let lastTs = 0;
   function frame(ts) {
@@ -2469,6 +2579,7 @@ window.SC = window.SC || {};
       dm, dmSend, openDm, closeDm, openCard, closeCard, openVend, buyVend, placeCard,
       outdoorness, get rainSnd() { return rainSnd; }, petCat, busySeats, hoverCatSet(id) { hoverCat = id; },
       consume, giveHeld, sendGift, gift, openGive, renderItems, setFor(id) { forPick = id; }, newItem, react, toggleReactPick,
+      zm, zmStart, zmKill, allAsleep, pressAlarm, zmPos, zmOn,
       wb, wbAdd, wbIngest, wbPresence, openBoard, closeBoard, wbTick() { wbTick(); }, wbPaintTex,
       owned, buyItem, wearable, liftOf, anchorOf, get shopFallback() { return shopFallback; }, get draft() { return draft; },
       streak, get weekSec() { return weekSec; }, get weekId() { return weekId; }, setWeek(id, sec) { weekId = id; weekSec = sec; }, rollCal, curStreak, hudRank() { rankKey = ''; hudRank(); },
