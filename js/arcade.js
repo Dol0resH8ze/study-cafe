@@ -1,0 +1,584 @@
+/* Study Cafe — arcade cabinets in the gaming room.
+   Three small original games drawn on a 168x144 pixel screen:
+     maze   "Bean Maze"    steer a coffee bean through a caramel maze, collect sugar cubes,
+                           espresso shots curdle the milk blobs so you can bump them.
+     snake  "Latte Line"   pour a growing line of foam, collect beans, avoid the rim and yourself.
+     bricks "Saucer Smash" bounce a sugar cube off a saucer to clear rows of biscuits.
+   API: SC.arcade.open(id, { onClose(score, best), onBest(score) }), close(), isOpen(), current(), GAMES.
+   The overlay runs its own animation loop while open and captures the keyboard (Esc leaves). */
+window.SC = window.SC || {};
+(function (SC) {
+  'use strict';
+
+  const GW = 168, GH = 144, LSK = 'studycafe.v3.arcade';
+  const GAMES = {
+    maze: { name: 'Bean Maze', help: 'Arrows or WASD steer the bean. Collect every sugar cube. Grab an espresso shot and the milk blobs curdle, so you can bump them for points.' },
+    snake: { name: 'Latte Line', help: 'Arrows or WASD turn the pour. Collect coffee beans to grow the line. Don\'t hit the rim or your own foam.' },
+    bricks: { name: 'Saucer Smash', help: 'Left and right (or drag) move the saucer. Space launches the sugar cube. Clear every biscuit.' },
+  };
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const LS = {
+    get() { try { return JSON.parse(window.localStorage.getItem(LSK) || '{}') || {}; } catch (e) { return {}; } },
+    set(o) { try { window.localStorage.setItem(LSK, JSON.stringify(o)); } catch (e) { /* storage blocked */ } },
+  };
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+
+  /* ---------- tiny 3x5 pixel font ---------- */
+  const FONT = {
+    A: '010101111101101', B: '110101110101110', C: '011100100100011', D: '110101101101110', E: '111100110100111',
+    F: '111100110100100', G: '011100101101011', H: '101101111101101', I: '111010010010111', J: '001001001101010',
+    K: '101101110101101', L: '100100100100111', M: '101111111101101', N: '110101101101101', O: '010101101101010',
+    P: '110101110100100', Q: '010101101110011', R: '110101110101101', S: '011100010001110', T: '111010010010010',
+    U: '101101101101111', V: '101101101101010', W: '101101111111101', X: '101101010101101', Y: '101101010010010',
+    Z: '111001010100111', 0: '111101101101111', 1: '010110010010111', 2: '110001010100111', 3: '110001010001110',
+    4: '101101111001001', 5: '111100110001110', 6: '011100111101111', 7: '111001010010010', 8: '111101111101111',
+    9: '111101111001110', ' ': '000000000000000', '!': '010010010000010', '.': '000000000000010', ':': '000010000010000',
+    '-': '000000111000000', '/': '001001010100100', '?': '110001010000010', '\'': '010010000000000', '+': '000010111010000',
+  };
+  function txt(c, s, x, y, col, k, al, sh) {
+    s = String(s).toUpperCase(); k = k || 1;
+    const w = s.length * 4 * k - k;
+    if (al === 'c') x -= Math.floor(w / 2); else if (al === 'r') x -= w;
+    if (sh) txt(c, s, x + k, y + k, sh, k, 'l');
+    c.fillStyle = col;
+    for (let n = 0; n < s.length; n++) {
+      const g = FONT[s[n]] || FONT['?'];
+      for (let b = 0; b < 15; b++) if (g.charCodeAt(b) === 49) c.fillRect(x + n * 4 * k + (b % 3) * k, y + ((b / 3) | 0) * k, k, k);
+    }
+    return w;
+  }
+  const R = (c, x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), w, h); };
+  const pad = (n, w) => String(Math.max(0, Math.floor(n))).padStart(w, '0');
+  const DIRS = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] };
+  const OPP = { u: 'd', d: 'u', l: 'r', r: 'l' };
+
+  /* =====================================================================================
+     Bean Maze
+     ===================================================================================== */
+  function BeanMaze() {
+    const MWd = 19, MHt = 15, T = 8, OX = 8, OY = 16;
+    const HOME = [9, 7], START = [9, 13], SHOTS = [[1, 3], [17, 3], [1, 11], [17, 11]];
+    let grid, dots, left, maze = null, seed = 1, level = 1, lives = 3, score = 0, over = false;
+    let bean, blobs, fright = 0, chain = 0, phase = 'play', phT = 0, t = 0, pops = [];
+    function build(sd) {
+      const r = rng(sd), g = [];
+      for (let y = 0; y < MHt; y++) g.push(new Array(MWd).fill(1));
+      const seen = new Set(['9,7']), st = [[9, 7]]; g[7][9] = 0;
+      while (st.length) {
+        const [x, y] = st[st.length - 1];
+        const nb = [[2, 0], [-2, 0], [0, 2], [0, -2]].map(([dx, dy]) => [x + dx, y + dy, dx, dy])
+          .filter(([nx, ny]) => nx >= 1 && nx <= 9 && ny >= 1 && ny <= 13 && !seen.has(nx + ',' + ny));
+        if (!nb.length) { st.pop(); continue; }
+        const [nx, ny, dx, dy] = nb[Math.floor(r() * nb.length)];
+        g[y + dy / 2][x + dx / 2] = 0; g[ny][nx] = 0; seen.add(nx + ',' + ny); st.push([nx, ny]);
+      }
+      // braid: no dead ends, so the bean can always slip away
+      const exits = (x, y) => [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => (x === 9 && dx === 1 ? g[y][8] === 0 : g[y + dy][x + dx] === 0)).length;
+      for (let y = 1; y <= 13; y += 2) for (let x = 1; x <= 9; x += 2) {
+        if (exits(x, y) > 1) continue;
+        const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => {
+          const wx = x + dx, wy = y + dy, cx = x + 2 * dx, cy = y + 2 * dy;
+          return g[wy][wx] === 1 && cx >= 1 && cy >= 1 && cy <= 13 && cx <= 9;
+        });
+        if (opts.length) { const [dx, dy] = opts[Math.floor(r() * opts.length)]; g[y + dy][x + dx] = 0; }
+      }
+      // a few extra openings for loops
+      for (let n = 0; n < 5; n++) {
+        const x = 1 + 2 * Math.floor(r() * 4), y = 1 + 2 * Math.floor(r() * 7), d = r() < 0.5 ? [1, 0] : [0, 1];
+        if (y + 2 * d[1] <= 13) g[y + d[1]][x + d[0]] = 0;
+      }
+      for (let y = 0; y < MHt; y++) for (let x = 0; x < 9; x++) g[y][MWd - 1 - x] = g[y][x];
+      return g;
+    }
+    function bake() {
+      maze = document.createElement('canvas'); maze.width = MWd * T; maze.height = MHt * T;
+      const c = maze.getContext('2d');
+      R(c, 0, 0, maze.width, maze.height, '#1f130d');
+      for (let y = 0; y < MHt; y++) for (let x = 0; x < MWd; x++) {
+        if (!grid[y][x]) { if ((x + y) % 2 === 0) R(c, x * T + 3, y * T + 3, 2, 2, '#26170f'); continue; }
+        const px = x * T, py = y * T, open = (dx, dy) => { const xx = x + dx, yy = y + dy; return xx >= 0 && yy >= 0 && xx < MWd && yy < MHt && !grid[yy][xx]; };
+        R(c, px, py, T, T, '#6b3b22');
+        R(c, px + 1, py + 1, T - 2, T - 2, '#7d4a2b');
+        if (open(0, -1)) R(c, px, py, T, 2, '#d6a66a');
+        if (open(0, 1)) { R(c, px, py + T - 2, T, 2, '#3b2417'); R(c, px, py + T - 3, T, 1, '#5a3220'); }
+        if (open(-1, 0)) R(c, px, py, 1, T, '#c98a4a');
+        if (open(1, 0)) R(c, px + T - 1, py, 1, T, '#4a2a18');
+      }
+    }
+    function newMaze() {
+      grid = build(seed * 7919 + level * 131); bake();
+      dots = []; left = 0;
+      for (let y = 0; y < MHt; y++) { dots.push(new Array(MWd).fill(0)); for (let x = 0; x < MWd; x++) if (!grid[y][x]) { dots[y][x] = 1; left++; } }
+      for (const [x, y] of SHOTS) { if (!grid[y][x]) dots[y][x] = 2; }
+      for (const [x, y] of [HOME, START]) { if (dots[y][x]) { dots[y][x] = 0; left--; } }
+      left = 0; for (const row of dots) for (const v of row) if (v) left++;
+    }
+    const open = (x, y) => x >= 0 && y >= 0 && x < MWd && y < MHt && !grid[y][x];
+    function place() {
+      bean = { x: START[0], y: START[1], d: null, want: null, p: 0, sp: 4.6 + 0.25 * (level - 1) };
+      blobs = [0, 1, 2].map((k) => ({ k, x: HOME[0], y: HOME[1], d: null, p: 0, wait: 1.2 + k * 2.6, mode: 'chase' }));
+      fright = 0; chain = 0;
+    }
+    function startGame() { seed = Math.floor(Math.random() * 1e6); level = 1; lives = 3; score = 0; over = false; newMaze(); place(); phase = 'ready'; phT = 1.4; t = 0; pops = []; }
+    const posOf = (e) => (e.d ? [e.x + DIRS[e.d][0] * e.p, e.y + DIRS[e.d][1] * e.p] : [e.x, e.y]);
+    function stepEntity(e, sp, dt, choose) {
+      let mv = sp * dt;
+      if (!e.d) { const nd = choose(e); if (!nd) return; e.d = nd; e.p = 0; }
+      while (mv > 0 && e.d) {
+        const need = 1 - e.p;
+        if (mv < need) { e.p += mv; mv = 0; break; }
+        mv -= need; e.x += DIRS[e.d][0]; e.y += DIRS[e.d][1]; e.p = 0;
+        if (e === bean) eat(e.x, e.y);
+        const nd = choose(e);
+        if (!nd) { e.d = null; break; }
+        e.d = nd;
+      }
+    }
+    function eat(x, y) {
+      const v = dots[y][x]; if (!v) return;
+      dots[y][x] = 0; left--;
+      if (v === 1) score += 10;
+      else { score += 50; fright = Math.max(2.5, 6.5 - 0.5 * (level - 1)); chain = 0; for (const b of blobs) if (b.mode === 'chase' && b.wait <= 0) { b.mode = 'fright'; if (b.d && b.p > 0) { b.x += DIRS[b.d][0]; b.y += DIRS[b.d][1]; b.d = OPP[b.d]; b.p = 1 - b.p; } } }
+      if (left <= 0) { phase = 'clear'; phT = 1.8; }
+    }
+    function beanChoose(e) {
+      if (e.want && open(e.x + DIRS[e.want][0], e.y + DIRS[e.want][1])) return e.want;
+      if (e.d && open(e.x + DIRS[e.d][0], e.y + DIRS[e.d][1])) return e.d;
+      return null;
+    }
+    function blobChoose(b) {
+      const opts = Object.keys(DIRS).filter((d) => open(b.x + DIRS[d][0], b.y + DIRS[d][1]));
+      let cand = opts.filter((d) => d !== OPP[b.d]);
+      if (!cand.length) cand = opts;
+      if (!cand.length) return null;
+      if (b.mode === 'fright') return cand[Math.floor(Math.random() * cand.length)];
+      let tx, ty;
+      if (b.mode === 'home') {
+        if (b.x === HOME[0] && b.y === HOME[1]) { b.mode = 'chase'; b.wait = 0.8; return null; }
+        tx = HOME[0]; ty = HOME[1];
+      }
+      else {
+        const [bx, by] = [bean.x, bean.y];
+        if (b.k === 0) { tx = bx; ty = by; }
+        else if (b.k === 1) { const dd = DIRS[bean.d || bean.want || 'u']; tx = bx + dd[0] * 3; ty = by + dd[1] * 3; }
+        else { const far = Math.abs(b.x - bx) + Math.abs(b.y - by) > 7; if (far || Math.random() < 0.35) { tx = bx; ty = by; } else return cand[Math.floor(Math.random() * cand.length)]; }
+      }
+      let best = cand[0], bd = 1e9;
+      for (const d of cand) { const nx = b.x + DIRS[d][0], ny = b.y + DIRS[d][1], dd = (nx - tx) ** 2 + (ny - ty) ** 2; if (dd < bd) { bd = dd; best = d; } }
+      return best;
+    }
+    function update(dt, inp) {
+      t += dt;
+      for (const p of pops) p.t -= dt; pops = pops.filter((p) => p.t > 0);
+      if (phase === 'ready') { phT -= dt; if (inp.want) bean.want = inp.want; if (phT <= 0) phase = 'play'; return; }
+      if (phase === 'dead') { phT -= dt; if (phT <= 0) { lives--; if (lives <= 0) { over = true; return; } place(); phase = 'ready'; phT = 1.2; } return; }
+      if (phase === 'clear') { phT -= dt; if (phT <= 0) { level++; newMaze(); place(); phase = 'ready'; phT = 1.4; } return; }
+      if (inp.want) {
+        bean.want = inp.want;
+        if (bean.d && inp.want === OPP[bean.d] && bean.p > 0) { bean.x += DIRS[bean.d][0]; bean.y += DIRS[bean.d][1]; bean.d = inp.want; bean.p = 1 - bean.p; }
+      }
+      stepEntity(bean, bean.sp, dt, beanChoose);
+      if (fright > 0) { fright -= dt; if (fright <= 0) for (const b of blobs) if (b.mode === 'fright') b.mode = 'chase'; }
+      const base = 3.7 + 0.35 * (level - 1);
+      for (const b of blobs) {
+        if (b.wait > 0) { b.wait -= dt; continue; }
+        const sp = b.mode === 'fright' ? 2.4 : b.mode === 'home' ? 9 : base + b.k * 0.15;
+        stepEntity(b, sp, dt, blobChoose);
+      }
+      const [px, py] = posOf(bean);
+      for (const b of blobs) {
+        if (b.wait > 0 || b.mode === 'home') continue;
+        const [qx, qy] = posOf(b);
+        if (Math.abs(px - qx) + Math.abs(py - qy) < 0.75) {
+          if (b.mode === 'fright') { const pts = 200 * Math.pow(2, Math.min(chain, 3)); chain++; score += pts; pops.push({ x: qx, y: qy, s: pts, t: 0.9 }); b.mode = 'home'; }
+          else { phase = 'dead'; phT = 1.4; return; }
+        }
+      }
+    }
+    const sx = (x) => OX + x * T + T / 2, sy = (y) => OY + y * T + T / 2;
+    function drawBean(c, x, y, d, sq) {
+      const vert = d === 'u' || d === 'd';
+      const rows = sq ? [2, 6, 7, 7, 6, 2] : [3, 5, 7, 7, 5, 3];
+      const h = rows.length, y0 = Math.round(y - h / 2);
+      for (let r = 0; r < h; r++) {
+        const w = rows[r];
+        if (vert) { R(c, Math.round(x - h / 2) + r, Math.round(y - w / 2), 1, w, '#8a4b2a'); }
+        else R(c, Math.round(x - w / 2), y0 + r, w, 1, '#8a4b2a');
+      }
+      if (vert) { R(c, Math.round(x - h / 2) + 1, Math.round(y - 2), 1, 2, '#c07a48'); R(c, Math.round(x), Math.round(y - 2), 1, 4, '#2e170c'); R(c, Math.round(x) - 1, Math.round(y) + 1, 1, 1, '#2e170c'); }
+      else { R(c, Math.round(x - 2), y0 + 1, 2, 1, '#c07a48'); R(c, Math.round(x - 2), Math.round(y), 4, 1, '#2e170c'); R(c, Math.round(x) + 1, Math.round(y) - 1, 1, 1, '#2e170c'); }
+    }
+    const BLOBC = ['#fbf6ec', '#efd2a2', '#e3e8d8'];
+    function drawBlob(c, b, x, y) {
+      x = Math.round(x); y = Math.round(y);
+      if (b.mode === 'home') {
+        R(c, x - 3, y + 1, 7, 2, 'rgba(240,232,220,.55)');
+        R(c, x - 2, y - 1, 2, 2, '#fff'); R(c, x + 1, y - 1, 2, 2, '#fff'); R(c, x - 1, y, 1, 1, '#2a1a12'); R(c, x + 2, y, 1, 1, '#2a1a12');
+        return;
+      }
+      const fr = b.mode === 'fright', flash = fr && fright < 1.6 && Math.floor(t * 8) % 2 === 0;
+      const col = fr ? (flash ? '#f6ead8' : '#9fb4d8') : BLOBC[b.k];
+      const wob = Math.floor(t * 6 + b.k) % 2;
+      R(c, x, y - 4, 1, 1, col); R(c, x - 1, y - 3, 3, 1, col); R(c, x - 2, y - 2, 5, 1, col);
+      R(c, x - 3, y - 1, 7, 4, col); R(c, x - 2, y + 3, 5, 1, col);
+      if (wob) { R(c, x - 3, y + 3, 1, 1, col); R(c, x + 3, y + 3, 1, 1, col); }
+      R(c, x - 2, y - 2, 1, 2, 'rgba(255,255,255,.7)');
+      if (fr) { R(c, x - 2, y, 1, 1, '#2a2440'); R(c, x + 2, y, 1, 1, '#2a2440'); R(c, x - 2, y + 2, 1, 1, '#2a2440'); R(c, x, y + 2, 1, 1, '#2a2440'); R(c, x - 1, y + 1, 1, 1, '#2a2440'); R(c, x + 1, y + 1, 1, 1, '#2a2440'); R(c, x + 2, y + 2, 1, 1, '#2a2440'); return; }
+      const dd = DIRS[b.d || 'd'];
+      R(c, x - 2, y - 1, 2, 2, '#ffffff'); R(c, x + 1, y - 1, 2, 2, '#ffffff');
+      R(c, x - 2 + (dd[0] > 0 ? 1 : 0), y - 1 + (dd[1] > 0 ? 1 : 0), 1, 1, '#3b2417'); R(c, x + 1 + (dd[0] > 0 ? 1 : 0), y - 1 + (dd[1] > 0 ? 1 : 0), 1, 1, '#3b2417');
+    }
+    function draw(c) {
+      R(c, 0, 0, GW, GH, '#140c08');
+      if (!maze) return;
+      c.drawImage(maze, OX, OY);
+      for (let y = 0; y < MHt; y++) for (let x = 0; x < MWd; x++) {
+        const v = dots[y][x]; if (!v) continue;
+        const px = sx(x), py = sy(y);
+        if (v === 1) { R(c, px - 1, py - 1, 2, 2, '#fff4e0'); R(c, px, py, 1, 1, '#d9c7a8'); }
+        else if (Math.floor(t * 4) % 2 === 0 || phase !== 'play') { R(c, px - 2, py - 2, 5, 4, '#f6ead8'); R(c, px - 1, py - 2, 3, 1, '#3b1f12'); R(c, px + 3, py - 1, 1, 2, '#f6ead8'); R(c, px - 2, py + 2, 5, 1, '#c7a77c'); }
+      }
+      blobs.forEach((b, i) => {
+        let [x, y] = posOf(b); x = sx(x); y = sy(y);
+        if (b.wait > 0 && b.x === HOME[0] && b.y === HOME[1]) { x += (i - 1) * 5; y += Math.floor(t * 3 + i) % 2 ? -1 : 0; }
+        drawBlob(c, b, x, y);
+      });
+      if (!(phase === 'dead' && Math.floor(t * 10) % 2 === 0)) {
+        const [bx, by] = posOf(bean);
+        drawBean(c, sx(bx), sy(by), bean.d || bean.want || 'r', bean.d && Math.floor(t * 8) % 2 === 0);
+      }
+      for (const p of pops) txt(c, String(p.s), Math.round(sx(p.x)), Math.round(sy(p.y) - 8 - (0.9 - p.t) * 8), '#ffd9a0', 1, 'c', '#140c08');
+      // HUD
+      txt(c, 'SCORE ' + pad(score, 5), 6, 5, '#f6ead8', 1, 'l', '#3b2417');
+      txt(c, 'LV ' + level, 84, 5, '#efd2a2', 1, 'c', '#3b2417');
+      for (let k = 0; k < lives - 1; k++) drawBean(c, GW - 8 - k * 9, 7, 'r', false);
+      if (phase === 'ready' && phT < 50) txt(c, level === 1 ? 'READY!' : 'LEVEL ' + level, GW / 2, OY + 9 * T + 2, '#ffd9a0', 1, 'c', '#140c08');
+      if (phase === 'clear' && Math.floor(t * 6) % 2 === 0) txt(c, 'ALL CUBES!', GW / 2, OY + 9 * T + 2, '#ffd9a0', 1, 'c', '#140c08');
+    }
+    return {
+      start: startGame, update, draw,
+      get score() { return score; }, get over() { return over; },
+      attract() { seed = 4242; level = 1; newMaze(); place(); phase = 'ready'; phT = 1e9; t = 0; },
+      _state: () => ({ bean, blobs, left, lives, level, phase, fright }),
+      _openAt: (x, y) => open(x, y),
+    };
+  }
+
+  /* =====================================================================================
+     Latte Line
+     ===================================================================================== */
+  function LatteLine() {
+    const CW = 20, CH = 15, T = 8, OX = 4, OY = 18;
+    let body, dir, queue, food, star, starT, eaten, score, over, stepT, t, deadT;
+    function freeCell() {
+      for (let n = 0; n < 400; n++) {
+        const x = Math.floor(Math.random() * CW), y = Math.floor(Math.random() * CH);
+        if (!body.some((b) => b[0] === x && b[1] === y) && !(food && food[0] === x && food[1] === y) && !(star && star[0] === x && star[1] === y)) return [x, y];
+      }
+      return null;
+    }
+    function startGame() {
+      body = [[6, 7], [5, 7], [4, 7], [3, 7]]; dir = 'r'; queue = []; food = null; star = null; starT = 0; eaten = 0; score = 0; over = false; stepT = 0; t = 0; deadT = 0;
+      food = freeCell();
+    }
+    const interval = () => Math.max(0.06, 0.135 - body.length * 0.0018);
+    function update(dt, inp) {
+      t += dt;
+      if (deadT > 0) { deadT -= dt; if (deadT <= 0) over = true; return; }
+      if (inp.want) {
+        const last = queue.length ? queue[queue.length - 1] : dir;
+        if (inp.want !== last && inp.want !== OPP[last] && queue.length < 3) queue.push(inp.want);
+      }
+      if (star) { starT -= dt; if (starT <= 0) star = null; }
+      stepT += dt;
+      while (stepT >= interval() && deadT <= 0) {
+        stepT -= interval();
+        if (queue.length) dir = queue.shift();
+        const h = body[0], nx = h[0] + DIRS[dir][0], ny = h[1] + DIRS[dir][1];
+        const grow = food && nx === food[0] && ny === food[1];
+        const tail = body.length - (grow ? 0 : 1);
+        if (nx < 0 || ny < 0 || nx >= CW || ny >= CH || body.slice(0, tail).some((b) => b[0] === nx && b[1] === ny)) { deadT = 1.1; return; }
+        body.unshift([nx, ny]);
+        if (grow) { score += 10; eaten++; food = freeCell(); if (eaten % 5 === 0) { star = freeCell(); starT = 6; } }
+        else body.pop();
+        if (star && nx === star[0] && ny === star[1]) { score += 50; star = null; }
+      }
+    }
+    const sx = (x) => OX + x * T, sy = (y) => OY + y * T;
+    function draw(c) {
+      R(c, 0, 0, GW, GH, '#140c08');
+      R(c, OX - 3, OY - 3, CW * T + 6, CH * T + 6, '#c98a4a'); R(c, OX - 2, OY - 2, CW * T + 4, CH * T + 4, '#7d4a2b');
+      R(c, OX - 1, OY - 1, CW * T + 2, CH * T + 2, '#3b2417');
+      R(c, OX, OY, CW * T, CH * T, '#4a2a18');
+      for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) if ((x + y) % 2) R(c, sx(x), sy(y), T, T, '#50301c');
+      if (food) {
+        const fx = sx(food[0]) + 4, fy = sy(food[1]) + 4;
+        R(c, fx - 2, fy - 3, 4, 6, '#6b3b22'); R(c, fx - 3, fy - 2, 6, 4, '#6b3b22'); R(c, fx - 2, fy - 2, 1, 2, '#a06a3c'); R(c, fx, fy - 2, 1, 4, '#2e170c');
+      }
+      if (star && (starT > 1.5 || Math.floor(t * 8) % 2 === 0)) {
+        const fx = sx(star[0]) + 4, fy = sy(star[1]) + 4;
+        R(c, fx - 1, fy - 3, 2, 6, '#e8643c'); R(c, fx - 3, fy - 1, 6, 2, '#e8643c'); R(c, fx - 2, fy - 2, 4, 4, '#f2a04b'); R(c, fx - 1, fy - 1, 1, 1, '#ffe2b8');
+      }
+      if (body) {
+        const dead = deadT > 0 && Math.floor(t * 10) % 2 === 0;
+        for (let k = body.length - 1; k >= 0; k--) {
+          const [x, y] = body[k], px = sx(x), py = sy(y), col = dead ? '#c24f2c' : k === 0 ? '#fffaf0' : (k % 2 ? '#e9d3b0' : '#f3e6d0');
+          R(c, px + 1, py + 1, 6, 6, col);
+          const n = body[k - 1];
+          if (n) { const dx = n[0] - x, dy = n[1] - y; if (dx) R(c, px + (dx > 0 ? 6 : 0), py + 1, 2, 6, col); if (dy) R(c, px + 1, py + (dy > 0 ? 6 : 0), 6, 2, col); }
+          if (k > 0 && k % 2 === 0 && !dead) R(c, px + 3, py + 3, 2, 2, '#c79a6a');
+        }
+        const [hx, hy] = body[0], dd = DIRS[dir];
+        const ex = sx(hx) + 4 + dd[0] * 1, ey = sy(hy) + 4 + dd[1] * 1;
+        if (dd[0]) { R(c, ex, ey - 2, 1, 1, '#3b2417'); R(c, ex, ey + 1, 1, 1, '#3b2417'); } else { R(c, ex - 2, ey, 1, 1, '#3b2417'); R(c, ex + 1, ey, 1, 1, '#3b2417'); }
+      }
+      txt(c, 'SCORE ' + pad(score, 5), 6, 6, '#f6ead8', 1, 'l', '#3b2417');
+      txt(c, 'LENGTH ' + (body ? body.length : 0), GW - 6, 6, '#efd2a2', 1, 'r', '#3b2417');
+    }
+    return { start: startGame, update, draw, get score() { return score || 0; }, get over() { return over; }, attract() { startGame(); }, _state: () => ({ body, dir, food, star }) };
+  }
+
+  /* =====================================================================================
+     Saucer Smash
+     ===================================================================================== */
+  function SaucerSmash() {
+    const COLS = 8, ROWS = 5, BW = 18, BH = 7, GAP = 2, BX0 = 5, BY0 = 24, PY = 130, L = 3, RR = GW - 3, TOP = 16;
+    const ROWC = ['#c24f2c', '#e8843c', '#e0b04a', '#d6a66a', '#8fbf98'];
+    let bricks, pad_, ball, lives, score, level, over, serve, t, deadT, clearT;
+    function layout() {
+      bricks = [];
+      for (let r = 0; r < ROWS; r++) for (let k = 0; k < COLS; k++) {
+        let on = true;
+        if (level % 3 === 2) on = (r + k) % 4 !== 3;
+        else if (level % 3 === 0) on = Math.abs(k - 3.5) <= r + 0.5;
+        if (!on) continue;
+        const hard = level >= 2 && r === 0;
+        bricks.push({ x: BX0 + k * (BW + GAP), y: BY0 + r * (BH + GAP), r, hp: hard ? 2 : 1, hard });
+      }
+    }
+    function resetBall() { serve = true; ball = { x: pad_.x, y: PY - 3, vx: 0, vy: 0, sp: 82 + level * 8 }; }
+    function startGame() { level = 1; lives = 3; score = 0; over = false; t = 0; deadT = 0; clearT = 0; pad_ = { x: GW / 2, w: 28 }; layout(); resetBall(); }
+    function launch() { if (!serve) return; serve = false; const a = (Math.random() - 0.5) * 0.7; ball.vx = Math.sin(a) * ball.sp; ball.vy = -Math.cos(a) * ball.sp; }
+    function update(dt, inp) {
+      t += dt;
+      if (deadT > 0) { deadT -= dt; if (deadT <= 0) { if (lives <= 0) { over = true; return; } resetBall(); } return; }
+      if (clearT > 0) { clearT -= dt; if (clearT <= 0) { level++; pad_.w = Math.max(20, 28 - (level - 1) * 2); layout(); resetBall(); } return; }
+      const sp = 150;
+      if (inp.pointerX != null) pad_.x += (inp.pointerX - pad_.x) * Math.min(1, dt * 18);
+      if (inp.left) pad_.x -= sp * dt;
+      if (inp.right) pad_.x += sp * dt;
+      pad_.x = clamp(pad_.x, L + pad_.w / 2, RR - pad_.w / 2);
+      if (inp.action) launch();
+      if (serve) { ball.x = pad_.x; ball.y = PY - 3; return; }
+      const dist = Math.hypot(ball.vx, ball.vy) * dt, n = Math.max(1, Math.ceil(dist / 1.5));
+      for (let s = 0; s < n; s++) {
+        const ox = ball.x, oy = ball.y;
+        ball.x += ball.vx * dt / n; ball.y += ball.vy * dt / n;
+        if (ball.x < L + 1.5) { ball.x = L + 1.5; ball.vx = Math.abs(ball.vx); }
+        if (ball.x > RR - 1.5) { ball.x = RR - 1.5; ball.vx = -Math.abs(ball.vx); }
+        if (ball.y < TOP + 1.5) { ball.y = TOP + 1.5; ball.vy = Math.abs(ball.vy); }
+        // saucer
+        if (ball.vy > 0 && ball.y + 1.5 >= PY && oy + 1.5 <= PY + 1 && Math.abs(ball.x - pad_.x) <= pad_.w / 2 + 1.5) {
+          const f = clamp((ball.x - pad_.x) / (pad_.w / 2), -1, 1), a = f * 1.05, spd = Math.hypot(ball.vx, ball.vy);
+          ball.vx = Math.sin(a) * spd; ball.vy = -Math.abs(Math.cos(a) * spd); ball.y = PY - 1.5;
+        }
+        // biscuits
+        for (const b of bricks) {
+          if (b.hp <= 0) continue;
+          if (ball.x + 1.5 < b.x || ball.x - 1.5 > b.x + BW || ball.y + 1.5 < b.y || ball.y - 1.5 > b.y + BH) continue;
+          const wasX = ox + 1.5 < b.x || ox - 1.5 > b.x + BW;
+          if (wasX) ball.vx = -ball.vx; else ball.vy = -ball.vy;
+          ball.x = ox; ball.y = oy;
+          b.hp--;
+          if (b.hp <= 0) { score += (ROWS - b.r) * 10 + (b.hard ? 20 : 0); const spd = Math.min(150, Math.hypot(ball.vx, ball.vy) + 1.6), k = spd / Math.hypot(ball.vx, ball.vy); ball.vx *= k; ball.vy *= k; }
+          break;
+        }
+        if (ball.y > GH + 4) { lives--; deadT = 1.0; return; }
+      }
+      // never let the cube skim forever horizontally
+      if (Math.abs(ball.vy) < 18) ball.vy = ball.vy < 0 ? -18 : 18;
+      if (!bricks.some((b) => b.hp > 0)) clearT = 1.6;
+    }
+    function draw(c) {
+      R(c, 0, 0, GW, GH, '#140c08');
+      R(c, L - 3, TOP - 3, RR - L + 6, GH, '#7d4a2b'); R(c, L - 1, TOP - 1, RR - L + 2, GH, '#2a1810');
+      for (let y = TOP; y < GH; y += 6) R(c, L, y, RR - L, 1, '#2e1b12');
+      for (const b of bricks) {
+        if (b.hp <= 0) continue;
+        const col = b.hard ? (b.hp > 1 ? '#5a2e17' : '#7a4a2a') : ROWC[b.r];
+        R(c, b.x, b.y, BW, BH, col);
+        R(c, b.x, b.y, BW, 1, 'rgba(255,240,220,.35)'); R(c, b.x, b.y + BH - 1, BW, 1, 'rgba(0,0,0,.3)');
+        R(c, b.x + 4, b.y + 3, 1, 1, 'rgba(60,30,15,.55)'); R(c, b.x + 9, b.y + 3, 1, 1, 'rgba(60,30,15,.55)'); R(c, b.x + 14, b.y + 3, 1, 1, 'rgba(60,30,15,.55)');
+        if (b.hard && b.hp === 1) { R(c, b.x + 6, b.y + 1, 1, 3, '#2a1408'); R(c, b.x + 7, b.y + 3, 2, 1, '#2a1408'); R(c, b.x + 9, b.y + 4, 1, 2, '#2a1408'); }
+      }
+      const px = Math.round(pad_.x), w = pad_.w;
+      R(c, px - w / 2 + 2, PY, w - 4, 1, '#fffaf0'); R(c, px - w / 2, PY + 1, w, 2, '#f6ead8'); R(c, px - w / 2 + 1, PY + 3, w - 2, 1, '#c7a77c'); R(c, px - w / 2 + 5, PY + 4, w - 10, 1, '#8a6a50');
+      R(c, px - 4, PY, 8, 1, '#e8643c');
+      if (!(deadT > 0)) { R(c, Math.round(ball.x) - 1, Math.round(ball.y) - 1, 3, 3, '#fff8ec'); R(c, Math.round(ball.x) - 1, Math.round(ball.y) + 1, 3, 1, '#c9b79c'); }
+      txt(c, 'SCORE ' + pad(score, 5), 6, 5, '#f6ead8', 1, 'l', '#3b2417');
+      txt(c, 'LV ' + level, 84, 5, '#efd2a2', 1, 'c', '#3b2417');
+      for (let k = 0; k < Math.max(0, lives - 1); k++) { R(c, GW - 10 - k * 9, 5, 7, 2, '#f6ead8'); R(c, GW - 9 - k * 9, 7, 5, 1, '#c7a77c'); }
+      if (serve && !over && Math.floor(t * 2) % 2 === 0) txt(c, 'SPACE OR TAP TO LAUNCH', GW / 2, 112, '#ffd9a0', 1, 'c', '#140c08');
+      if (clearT > 0) txt(c, 'PLATE CLEARED!', GW / 2, 96, '#ffd9a0', 1, 'c', '#140c08');
+    }
+    return { start: startGame, update, draw, get score() { return score || 0; }, get over() { return over; }, attract() { startGame(); }, _state: () => ({ bricks: bricks.filter((b) => b.hp > 0).length, ball, pad: pad_, lives, serve, level }) };
+  }
+
+  const MAKERS = { maze: BeanMaze, snake: LatteLine, bricks: SaucerSmash };
+
+  /* =====================================================================================
+     Cabinet overlay shell
+     ===================================================================================== */
+  let ov = null, cv = null, cx = null, titleEl = null, helpEl = null, padEl = null, game = null, gid = null, opts = {};
+  let state = 'title', stT = 0, best = 0, newBest = false, raf = 0, lastTs = 0, lastScore = 0;
+  const held = new Set(); let want = null, action = false, pointerX = null;
+  const KEYDIR = { arrowup: 'u', w: 'u', arrowdown: 'd', s: 'd', arrowleft: 'l', a: 'l', arrowright: 'r', d: 'r' };
+
+  function el(tag, cls, txt_) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt_) e.textContent = txt_; return e; }
+  function build() {
+    if (ov) return;
+    ov = el('div', 'arc-ov'); ov.hidden = true; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+    const cab = el('div', 'arc-cab');
+    const marq = el('div', 'arc-marq');
+    titleEl = el('h2', '', 'Arcade'); titleEl.id = 'arcTitle'; ov.setAttribute('aria-labelledby', 'arcTitle');
+    const x = el('button', 'arc-x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Leave the arcade machine'); x.onclick = () => close();
+    marq.append(titleEl, x);
+    const scr = el('div', 'arc-screen');
+    cv = el('canvas'); cv.width = GW; cv.height = GH; cv.setAttribute('aria-label', 'Arcade screen'); cv.tabIndex = 0;
+    cx = cv.getContext('2d'); cx.imageSmoothingEnabled = false;
+    scr.append(cv);
+    helpEl = el('p', 'arc-help');
+    padEl = el('div', 'arc-pad');
+    const mk = (lbl, aria, dir, cls) => {
+      const b = el('button', 'arc-b ' + (cls || ''), lbl); b.type = 'button'; b.setAttribute('aria-label', aria);
+      const down = (ev) => { ev.preventDefault(); if (dir) { held.add(dir); want = dir; } else action = true; b.classList.add('on'); };
+      const up = () => { if (dir) held.delete(dir); b.classList.remove('on'); };
+      b.addEventListener('pointerdown', down); b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up);
+      b.addEventListener('click', (ev) => ev.preventDefault());
+      return b;
+    };
+    const dp = el('div', 'arc-dpad');
+    dp.append(el('i'), mk('▲', 'Up', 'u', 'u'), el('i'), mk('◀', 'Left', 'l', 'l'), el('i', 'mid'), mk('▶', 'Right', 'r', 'r'), el('i'), mk('▼', 'Down', 'd', 'd'), el('i'));
+    padEl.append(dp, mk('GO', 'Start or launch', null, 'go'));
+    cab.append(marq, scr, padEl, helpEl);
+    ov.append(cab);
+    document.body.append(ov);
+    cv.addEventListener('pointerdown', (ev) => { ev.preventDefault(); pointerX = toGameX(ev.clientX); if (state !== 'play' || gid === 'bricks') action = true; });
+    cv.addEventListener('pointermove', (ev) => { if (gid === 'bricks' && (ev.pointerType === 'mouse' || ev.buttons)) pointerX = toGameX(ev.clientX); });
+    cv.addEventListener('pointerleave', () => { if (gid === 'bricks') pointerX = null; });
+    ov.addEventListener('pointerdown', (ev) => { if (ev.target === ov) close(); });
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('keyup', (ev) => { if (!isOpen()) return; const d = KEYDIR[(ev.key || '').toLowerCase()]; if (d) held.delete(d); }, true);
+    window.addEventListener('resize', () => { if (isOpen()) fit(); });
+  }
+  function toGameX(clientX) { const r = cv.getBoundingClientRect(); return r.width ? (clientX - r.left) / r.width * GW : null; }
+  function onKey(ev) {
+    if (!isOpen()) return;
+    const tag = ev.target && ev.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    const k = (ev.key || '').toLowerCase();
+    if (k === 'escape') { ev.preventDefault(); ev.stopImmediatePropagation(); close(); return; }
+    if (k === 'tab') return;
+    const d = KEYDIR[k];
+    if (d) { held.add(d); want = d; }
+    else if (k === ' ' || k === 'enter' || k === 'spacebar') { if (!(ev.target && ev.target.tagName === 'BUTTON' && k === 'enter')) action = true; }
+    else if (k === 'p') { if (state === 'play') state = 'pause'; else if (state === 'pause') state = 'play'; }
+    else return;
+    ev.preventDefault(); ev.stopImmediatePropagation();
+  }
+  function fit() {
+    const vw = window.innerWidth, vh = window.innerHeight, small = vw <= 760;
+    const room = small ? vh - 250 : vh - 190;
+    let k = Math.min((vw - 56) / GW, room / GH);
+    k = k >= 2 ? Math.min(5, Math.floor(k)) : Math.max(1, k);
+    cv.style.width = GW * k + 'px'; cv.style.height = GH * k + 'px';
+  }
+  function loadBest() { const b = LS.get(); return Math.max(0, Math.floor(+b[gid] || 0)); }
+  function open(id, o) {
+    if (!MAKERS[id]) return false;
+    build();
+    gid = id; opts = o || {}; game = MAKERS[id]();
+    titleEl.textContent = GAMES[id].name; helpEl.textContent = GAMES[id].help + ' Esc leaves.';
+    padEl.classList.toggle('h', id === 'bricks');
+    best = loadBest(); newBest = false; state = 'title'; stT = 0; lastScore = 0;
+    held.clear(); want = null; action = false; pointerX = null;
+    game.attract();
+    ov.hidden = false; fit();
+    setTimeout(() => { try { cv.focus({ preventScroll: true }); } catch (e) { /* */ } }, 0);
+    lastTs = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
+    return true;
+  }
+  function close() {
+    if (!isOpen()) return;
+    ov.hidden = true; cancelAnimationFrame(raf); raf = 0;
+    const sc = state === 'play' || state === 'pause' || state === 'over' ? (game ? game.score : 0) : lastScore;
+    const cb = opts.onClose; opts = {};
+    const id = gid; gid = null; game = null;
+    if (typeof cb === 'function') { try { cb(sc, best, id); } catch (e) { /* */ } }
+  }
+  const isOpen = () => !!(ov && !ov.hidden);
+  function inputFrame() {
+    const inp = { want, left: held.has('l'), right: held.has('r'), action, pointerX };
+    want = null; action = false;
+    return inp;
+  }
+  function step(dt) {
+    if (!game) return;
+    stT += dt;
+    const inp = inputFrame();
+    if (state === 'title') { if (inp.action || (inp.want && gid !== 'bricks')) { game.start(); state = 'play'; stT = 0; if (inp.want) game.update(0, { want: inp.want }); } return; }
+    if (state === 'pause') { if (inp.action) state = 'play'; return; }
+    if (state === 'over') { if (inp.action && stT > 0.6) { game.start(); state = 'play'; stT = 0; newBest = false; } return; }
+    game.update(dt, inp);
+    if (game.over) {
+      state = 'over'; stT = 0; lastScore = game.score;
+      if (lastScore > best) {
+        best = lastScore; newBest = true;
+        const all = LS.get(); all[gid] = best; LS.set(all);
+        if (typeof opts.onBest === 'function') { try { opts.onBest(best, gid); } catch (e) { /* */ } }
+      }
+    }
+  }
+  function drawShell() {
+    const c = cx;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
+    game.draw(c);
+    if (state === 'title' || state === 'over' || state === 'pause') {
+      c.fillStyle = 'rgba(20,12,8,.72)'; c.fillRect(0, 0, GW, GH);
+      if (state === 'pause') { txt(c, 'PAUSED', GW / 2, 60, '#ffd9a0', 2, 'c', '#3b2417'); txt(c, 'P OR SPACE TO GO ON', GW / 2, 82, '#f6ead8', 1, 'c'); return; }
+      if (state === 'title') {
+        txt(c, GAMES[gid].name, GW / 2, 40, '#ffd9a0', 2, 'c', '#7a3b2e');
+        txt(c, 'BEST ' + pad(best, 5), GW / 2, 66, '#efd2a2', 1, 'c');
+        if (Math.floor(stT * 2) % 2 === 0) txt(c, 'PRESS SPACE OR TAP', GW / 2, 88, '#f6ead8', 1, 'c');
+        txt(c, 'ESC TO LEAVE', GW / 2, 104, '#9a8270', 1, 'c');
+      } else {
+        txt(c, 'GAME OVER', GW / 2, 38, '#e8643c', 2, 'c', '#3b1f12');
+        txt(c, 'SCORE ' + pad(lastScore, 5), GW / 2, 62, '#f6ead8', 1, 'c');
+        txt(c, newBest ? 'NEW BEST!' : 'BEST ' + pad(best, 5), GW / 2, 74, newBest ? '#8fbf98' : '#efd2a2', 1, 'c');
+        if (stT > 0.6 && Math.floor(stT * 2) % 2 === 0) txt(c, 'SPACE TO PLAY AGAIN', GW / 2, 96, '#ffd9a0', 1, 'c');
+      }
+    }
+  }
+  function loop(ts) {
+    if (!isOpen()) return;
+    const dt = lastTs ? Math.min(0.05, Math.max(0, (ts - lastTs) / 1000)) : 1 / 60; lastTs = ts;
+    try { step(dt); drawShell(); } catch (e) { try { console.error('[arcade] ' + (e && e.stack || e)); } catch (_) { /* */ } }
+    raf = requestAnimationFrame(loop);
+  }
+
+  SC.arcade = {
+    GAMES, open, close, isOpen,
+    current: () => (isOpen() ? { id: gid, name: GAMES[gid].name, state, score: game ? game.score : 0, best } : null),
+    _test: {
+      step(dt, n) { n = n || 1; for (let k = 0; k < n; k++) { step(dt || 1 / 60); } if (game) drawShell(); },
+      press(k) { const d = KEYDIR[k]; if (d) { want = d; held.add(d); } else action = true; },
+      release(k) { const d = KEYDIR[k]; if (d) held.delete(d); },
+      pointer(x) { pointerX = x; },
+      get game() { return game; }, get state() { return state; }, get canvas() { return cv; },
+      makers: MAKERS,
+    },
+  };
+})(window.SC);

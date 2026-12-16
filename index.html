@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Study Cafe</title>
+<meta name="claude:search" content="An isometric pixel-art virtual study cafe where classmates make a character and study together at cafe tables, library desks and garden tables. It rains softly all night. You can order coffee from a barista and eat or drink it, buy things for classmates, play chess and checkers, play original arcade games, draw together on a shared whiteboard, pet the cafe cats, react above your head, buy snacks and hats with beans earned while focusing, chat privately one on one, keep a daily focus streak and climb a weekly focus board. When you log off, your student walks to the dorm and sleeps in a bed.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="g" aria-label="Isometric pixel-art view of the study cafe. Click the floor to walk, click a chair to sit."></canvas>
+
+<header class="top" id="top">
+ <div class="brand"><h1>Study Cafe</h1><span id="net" class="net solo" title="Connection"><i></i><b id="netText">Solo preview</b></span></div>
+ <div class="modes" role="group" aria-label="Mode">
+  <button id="mFocus" type="button" aria-pressed="false" title="Do not disturb: chat muted, no games, focus time counts while you study"><span class="mi mi-focus"></span>Focus</button>
+  <button id="mChill" type="button" aria-pressed="true" title="Chat and play games"><span class="mi mi-chill"></span>Chill</button>
+ </div>
+ <div id="timer" class="timer" hidden>
+  <span id="timerLabel">Focus</span><b id="timerVal">0:00</b>
+  <button id="pomo" type="button" aria-pressed="false" title="Pomodoro: 25 min focus, 5 min break">25/5</button>
+ </div>
+ <div class="sp"></div>
+ <button id="dmBtn" type="button" aria-controls="dm" aria-expanded="false" title="Private messages"><span class="mi mi-dm"></span><span class="lg">Messages</span><span class="cnt hot" id="dmN" hidden></span></button>
+ <button id="edit" type="button"><span class="lg">Edit character</span><span class="sm">Edit</span></button>
+ <button id="off" type="button" class="pri">Log off</button>
+</header>
+
+<aside id="side" aria-label="Cafe panel">
+ <div class="tabs" role="tablist" aria-label="Panel">
+  <button type="button" role="tab" data-tab="people" aria-selected="true">People <span class="cnt" id="tabN"></span></button>
+  <button type="button" role="tab" data-tab="chat" aria-selected="false">Chat <span class="cnt hot" id="tabUnread" hidden></span></button>
+  <button type="button" role="tab" data-tab="rank" aria-selected="false">Rank</button>
+ </div>
+ <section class="card sec" data-sec="rank" id="rankCard">
+  <div class="rank-head">
+   <span class="rank-cup" id="rankCup"></span>
+   <div class="rank-txt"><small>Your focus rank</small><h2 id="rankName">Decaf</h2></div>
+   <div class="rank-min"><b id="rankMin">0m</b><small>focused</small></div>
+  </div>
+  <div class="bar" role="progressbar" aria-label="Progress to next rank" aria-valuemin="0" aria-valuemax="100" id="rankBarWrap"><i id="rankBar"></i></div>
+  <p class="rank-next" id="rankNext">15 min to Drip</p>
+  <p class="beans"><i class="bean" aria-hidden="true"></i><b id="beanN">10</b> beans<small>1 per focus minute, for snacks and hats</small></p>
+  <p class="streak cold" id="streakLine"><canvas width="7" height="9" aria-hidden="true"></canvas><b>No streak yet</b><small>focus 10 min today to start one</small></p>
+  <p class="week" id="weekLine"><span>This week</span><b>0m</b><small></small></p>
+  <h3 id="boardH">This week <small>· people here</small></h3>
+  <ol id="board" class="board"></ol>
+ </section>
+ <section class="card sec on" data-sec="people">
+  <h2>Here now <span class="cnt" id="hereN"></span></h2>
+  <ul id="who" class="who"></ul>
+ </section>
+ <section class="card sec chat" data-sec="chat">
+  <h2>Chat</h2>
+  <div id="muted" class="muted" hidden><span class="mi mi-focus"></span><span id="mutedText">Focus mode: chat is muted.</span><button type="button" id="peek">Show</button></div>
+  <div id="log" class="log" aria-live="polite"></div>
+  <form id="cf" class="cf"><input id="msg" maxlength="120" placeholder="Say something… (Enter)" autocomplete="off" aria-label="Chat message"><button type="submit">Send</button></form>
+ </section>
+</aside>
+
+<div id="zoom" class="zoom"><button type="button" id="zi" aria-label="Zoom in">+</button><button type="button" id="zo" aria-label="Zoom out">−</button><button type="button" id="rxBtn" class="rxb" aria-label="React" title="React (keys 1-8)" aria-controls="reactPick" aria-expanded="false"><span class="mi mi-rx" aria-hidden="true"></span></button><button type="button" id="snd" class="snd" aria-pressed="true" aria-label="Rain sound on (click to mute)" title="Rain sound on (click to mute)"><span class="mi mi-rain" aria-hidden="true"></span></button></div>
+<div id="reactPick" class="reactpick" hidden role="group" aria-label="Reactions"></div>
+<div id="items" class="items" hidden aria-label="What you are holding"></div>
+<div id="givePick" class="givepick" hidden role="dialog" aria-label="Give to a classmate"></div>
+<div id="hint" class="hint"><b id="zone">The Cafe</b><span id="status">Standing</span><span class="keys">Click to walk · click a chair to sit · click the barista to order · click a classmate to talk privately · WASD / arrows · Enter to chat</span></div>
+
+<div id="order" class="menu" hidden role="dialog" aria-labelledby="orderTitle">
+ <div class="menu-head"><h2 id="orderTitle">Menu</h2><button type="button" id="orderX" class="x" aria-label="Close menu">×</button></div>
+ <p class="menu-sub">Pick something and the barista will call your name.</p>
+ <div id="orderFor" class="for" hidden></div>
+ <div id="menuGrid" class="menu-grid"></div>
+</div>
+
+<div id="vend" class="menu vend" hidden role="dialog" aria-labelledby="vendTitle">
+ <div class="menu-head"><h2 id="vendTitle">Snack machine</h2><span class="wallet"><i class="bean" aria-hidden="true"></i><b id="vendBeans">10</b> beans</span><button type="button" id="vendX" class="x" aria-label="Close snack machine">×</button></div>
+ <p class="menu-sub">Pay with beans. You earn 1 bean for every minute you study in Focus mode.</p>
+ <div id="vendFor" class="for" hidden></div>
+ <div id="vendGrid" class="menu-grid"></div>
+</div>
+
+<div id="wbPanel" class="wbp" hidden role="dialog" aria-labelledby="wbTitle">
+ <div class="wb-head"><h2 id="wbTitle">Whiteboard</h2><span id="wbInfo" class="wbinfo"></span><button type="button" id="wbX" class="x" aria-label="Close whiteboard">×</button></div>
+ <div class="wbcv"><canvas id="wbCv" width="640" height="400" aria-label="Shared whiteboard. Draw with your mouse or finger."></canvas></div>
+ <div class="wbtools">
+  <div id="wbCols" class="wbcols" role="group" aria-label="Marker colour"></div>
+  <div id="wbSize" class="wbsize" role="group" aria-label="Marker size"><button type="button" data-s="1" aria-label="Thin marker"><i class="dt1"></i></button><button type="button" data-s="2" aria-label="Thick marker"><i class="dt2"></i></button></div>
+  <div class="wbacts"><button type="button" id="wbUndo">Undo</button><button type="button" id="wbMine">Clear mine</button><button type="button" id="wbAll" class="wipe">Wipe board</button></div>
+ </div>
+ <p class="wbnote">Everyone here sees what you draw. It stays up until someone wipes the board.</p>
+</div>
+
+<div id="dm" class="dm" hidden role="dialog" aria-labelledby="dmTitle">
+ <div class="dm-head"><span class="mi mi-dm" aria-hidden="true"></span><h2 id="dmTitle">Private chat</h2><button type="button" id="dmX" class="x" aria-label="Close private chat">×</button></div>
+ <div id="dmConvs" class="dm-convs" hidden></div>
+ <p id="dmNote" class="dm-note" hidden></p>
+ <div id="dmLog" class="dm-log" aria-live="polite" hidden></div>
+ <p id="dmEmpty" class="dm-empty">Click a classmate in the cafe, or the envelope next to their name in the People list, to talk one on one. Nobody else can read it.</p>
+ <form id="dmForm" class="cf" hidden><input id="dmMsg" maxlength="160" placeholder="Private message…" autocomplete="off" aria-label="Private message"><button type="submit" id="dmSend">Send</button></form>
+</div>
+
+<div id="pcard" class="pcard" hidden role="dialog" aria-labelledby="pcName">
+ <div class="pc-head"><i class="pip" id="pcPip"></i><h2 id="pcName">Classmate</h2><button type="button" id="pcX" class="x" aria-label="Close">×</button></div>
+ <p id="pcInfo" class="pc-info"></p>
+ <div class="pc-acts"><button type="button" id="pcTalk" class="pri"><span class="mi mi-dm" aria-hidden="true"></span>Talk privately</button><button type="button" id="pcWatch" hidden>Watch game</button><button type="button" id="pcGive" hidden>Give</button></div>
+</div>
+
+<div id="gamePanel" class="gamehost"></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<div class="ov" id="create" hidden>
+ <div class="cc" role="dialog" aria-labelledby="ccTitle">
+  <div class="prev">
+   <div class="pvbox"><canvas id="pv" width="56" height="68" aria-label="Character preview"></canvas></div>
+   <div class="acts"><button type="button" id="rot">Turn</button><button type="button" id="walkT" aria-pressed="true">Walk</button><button type="button" id="rnd">Randomize</button></div>
+  </div>
+  <div class="ccr">
+   <h1 id="ccTitle">Make your student</h1>
+   <p class="sub">This is how classmates will see you in the cafe.</p>
+   <div class="row"><label for="nm">Name</label><input id="nm" maxlength="20" placeholder="Your name" autocomplete="off"></div>
+   <div id="opts"></div>
+  </div>
+  <div class="ccfoot"><button type="button" id="ccCancel" hidden>Cancel</button><button type="button" id="go" class="pri">Enter the cafe</button></div>
+ </div>
+</div>
+
+<div class="ov" id="slept" hidden>
+ <div class="sleep">
+  <div class="zz">Z <span>z</span> <span>z</span></div>
+  <h1>You've logged off</h1>
+  <p>Your student walked to the dorm and is asleep in bed. Classmates can see them sleeping until you come back.</p>
+  <button type="button" id="wake" class="pri">Wake up</button>
+ </div>
+</div>
+
+<script src="js/core.js"></script>
+<script src="js/chars.js"></script>
+<script src="js/world.js"></script>
+<script src="js/pets.js"></script>
+<script src="js/games.js"></script>
+<script src="js/arcade.js"></script>
+<script src="js/ambience.js"></script>
+<script src="js/config.js"></script>
+<script src="js/net-supabase.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
