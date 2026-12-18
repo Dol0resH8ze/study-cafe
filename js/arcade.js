@@ -445,7 +445,242 @@ window.SC = window.SC || {};
     return { start: startGame, update, draw, get score() { return score || 0; }, get over() { return over; }, attract() { startGame(); }, _state: () => ({ bricks: bricks.filter((b) => b.hp > 0).length, ball, pad: pad_, lives, serve, level }) };
   }
 
-  const MAKERS = { maze: BeanMaze, snake: LatteLine, bricks: SaucerSmash };
+  /* =====================================================================================
+     Layer Cake: one button. The next layer of sponge slides across above the cake; drop it so it lines up.
+     Whatever hangs over the edge falls off and the cake gets narrower. A perfect drop keeps the width and
+     three perfect drops in a row make it wider again. Every layer slides a little faster.
+     ===================================================================================== */
+  function LayerCake() {
+    const LH = 7, BASE = 124, W0 = 60, MAXW = 72;
+    const FLAV = [['#e8c27a', '#b98c4c'], ['#7a4a2e', '#4e2c18'], ['#e89aa6', '#b86a78'], ['#a8c47a', '#76924e'], ['#d69a4a', '#9e6a2a']];
+    let cake, cur, bits, score, over, t, deadT, camY, streak, msg, msgT, f0;
+    const yOf = (n) => BASE - (n + 1) * LH;               // top of layer n (layer 0 sits on the stand)
+    const speed = () => Math.min(150, 46 + (cake.length - 1) * 4.5);
+    function newLayer() {
+      const n = cake.length, top = cake[n - 1], fromLeft = n % 2 === 1;
+      cur = { x: fromLeft ? 2 : GW - 2 - top.w, w: top.w, dir: fromLeft ? 1 : -1, f: (f0 + n) % FLAV.length };
+    }
+    function startGame() {
+      f0 = Math.floor(Math.random() * FLAV.length);
+      cake = [{ x: (GW - W0) / 2, w: W0, f: f0 }]; bits = []; score = 0; over = false; t = 0; deadT = 0; camY = 0; streak = 0; msg = ''; msgT = 0;
+      newLayer();
+    }
+    function drop() {
+      const top = cake[cake.length - 1], y = yOf(cake.length);
+      let x0 = Math.max(cur.x, top.x), x1 = Math.min(cur.x + cur.w, top.x + top.w);
+      if (x1 - x0 < 1) { bits.push({ x: cur.x, y, w: cur.w, f: cur.f, vy: 0 }); cur = null; deadT = 1.4; msg = 'SPLAT!'; msgT = 1.4; return; }
+      if (Math.abs(cur.x - top.x) <= 1.5) {               // perfect: it snaps onto the layer below
+        x0 = top.x; x1 = top.x + top.w; streak++; score += 15; msg = 'PERFECT!'; msgT = 0.8;
+        if (streak >= 3 && top.w < MAXW) { const g = Math.min(8, MAXW - top.w); x0 = Math.max(2, x0 - g / 2); x1 = Math.min(GW - 2, x1 + g / 2); streak = 0; score += 25; msg = 'BIGGER CAKE!'; msgT = 1; }
+      } else {
+        streak = 0;
+        if (cur.x < x0) bits.push({ x: cur.x, y, w: x0 - cur.x, f: cur.f, vy: 0 });
+        if (cur.x + cur.w > x1) bits.push({ x: x1, y, w: cur.x + cur.w - x1, f: cur.f, vy: 0 });
+      }
+      cake.push({ x: x0, w: x1 - x0, f: cur.f });
+      score += 10;
+      newLayer();
+    }
+    function update(dt, inp) {
+      t += dt; if (msgT > 0) msgT -= dt;
+      for (const b of bits) { b.vy += 320 * dt; b.y += b.vy * dt; }
+      bits = bits.filter((b) => b.y + camY < GH + 12);
+      if (deadT > 0) { deadT -= dt; if (deadT <= 0) over = true; return; }
+      const tgt = Math.max(0, 48 - yOf(cake.length)); camY += (tgt - camY) * Math.min(1, dt * 5);
+      if (!cur) return;
+      cur.x += cur.dir * speed() * dt;
+      if (cur.x < 2) { cur.x = 2; cur.dir = 1; } else if (cur.x + cur.w > GW - 2) { cur.x = GW - 2 - cur.w; cur.dir = -1; }
+      if (inp.action) drop();
+    }
+    function layer(c, x, y, w, f) {
+      const [col, dk] = FLAV[f], X = Math.round(x), Y = Math.round(y), Wd = Math.max(1, Math.round(x + w) - X);
+      if (Y > GH || Y < -LH) return;
+      R(c, X, Y, Wd, LH, col); R(c, X, Y, Wd, 2, '#fff3dc'); R(c, X, Y + 2, Wd, 1, 'rgba(255,243,220,.35)'); R(c, X, Y + LH - 1, Wd, 1, dk);
+      for (let k = 3; k < Wd - 2; k += 6) R(c, X + k, Y + 4, 1, 1, dk);
+      if (Wd > 2) { R(c, X, Y, 1, LH, 'rgba(255,255,255,.18)'); R(c, X + Wd - 1, Y, 1, LH, 'rgba(0,0,0,.25)'); }
+    }
+    function draw(c) {
+      R(c, 0, 0, GW, GH, '#140c08');
+      for (let x = 0; x < GW; x += 14) R(c, x, 0, 7, GH, '#191009');
+      for (let k = 0; k < 6; k++) { const y = ((k * 30 + camY * 0.5) % 180) - 18; R(c, 0, Math.round(y), GW, 2, '#231710'); }
+      const sy = BASE + camY;                              // the cake stand
+      if (sy < GH) { R(c, 30, sy, 108, 2, '#f6ead8'); R(c, 34, sy + 2, 100, 2, '#c9b79c'); R(c, 78, sy + 4, 12, 8, '#a8957a'); R(c, 70, sy + 12, 28, 3, '#c9b79c'); R(c, 30, sy, 108, 1, '#fffaf0'); }
+      for (let n = 0; n < cake.length; n++) layer(c, cake[n].x, yOf(n) + camY, cake[n].w, cake[n].f);
+      if (cur) {
+        const top = cake[cake.length - 1], ty = Math.round(yOf(cake.length - 1) + camY);
+        R(c, Math.round(top.x), ty - 1, 1, 1, '#8fbf98'); R(c, Math.round(top.x + top.w) - 1, ty - 1, 1, 1, '#8fbf98');
+        layer(c, cur.x, yOf(cake.length) + camY, cur.w, cur.f);
+      }
+      for (const b of bits) layer(c, b.x, b.y + camY, b.w, b.f);
+      if (over || deadT > 0) {                              // a cherry on whatever is left
+        const top = cake[cake.length - 1], cx_ = Math.round(top.x + top.w / 2), cy_ = Math.round(yOf(cake.length - 1) + camY);
+        R(c, cx_ - 2, cy_ - 4, 4, 4, '#c22f3a'); R(c, cx_ - 1, cy_ - 4, 1, 1, '#ff8a8a'); R(c, cx_, cy_ - 7, 1, 3, '#5a7a3a');
+      }
+      txt(c, 'SCORE ' + pad(score, 5), 6, 5, '#f6ead8', 1, 'l', '#3b2417');
+      txt(c, 'LAYERS ' + (cake.length - 1), GW - 6, 5, '#efd2a2', 1, 'r', '#3b2417');
+      if (msgT > 0) txt(c, msg, GW / 2, 20, msg === 'SPLAT!' ? '#e8643c' : '#8fbf98', 1, 'c', '#140c08');
+    }
+    return { start: startGame, update, draw, get score() { return score || 0; }, get over() { return over; }, attract() { startGame(); },
+      _state: () => ({ layers: cake.length - 1, cur: cur && { x: cur.x, w: cur.w, dir: cur.dir }, top: { x: cake[cake.length - 1].x, w: cake[cake.length - 1].w }, streak, speed: speed() }) };
+  }
+
+  /* =====================================================================================
+     Drip Drop: a leaky espresso pipe drips coffee. Slide the glass under the drips to fill it (eight drips
+     serve an order and raise the level), dodge the ice cubes. A drip on the floor or an ice cube in the glass
+     costs a life; three and your shift is over. Drips come faster and fall faster every level.
+     ===================================================================================== */
+  function DripDrop() {
+    const NOZ = [20, 52, 84, 116, 148], GY = 110, GHT = 20, FLOOR = 132, GWD = 16, FULL = 8;
+    let glass, drops, splats, lives, score, level, fill, over, t, deadT, spawnT, served, msg, msgT, crackT;
+    const grav = () => 120 + level * 14;
+    const form = () => Math.max(0.3, 0.72 - level * 0.05);
+    function startGame() { glass = { x: GW / 2 }; drops = []; splats = []; lives = 3; score = 0; level = 1; fill = 0; over = false; t = 0; deadT = 0; spawnT = 0.9; served = 0; msg = ''; msgT = 0; crackT = 0; }
+    function spawn() {
+      const ice = level >= 2 && Math.random() < Math.min(0.34, 0.05 + level * 0.035), gold = !ice && Math.random() < 0.07;
+      let n = Math.floor(Math.random() * NOZ.length);
+      for (let k = 0; k < NOZ.length && drops.some((d) => d.n === n && d.y < 44); k++) n = (n + 1) % NOZ.length;
+      drops.push({ n, x: NOZ[n], y: 27, vy: 0, kind: ice ? 'ice' : gold ? 'gold' : 'coffee', t: form() });
+    }
+    function lose(m) { msg = m; msgT = 0.9; lives--; if (lives <= 0) deadT = 1.3; }
+    function caught(d) {
+      if (d.kind === 'ice') { crackT = 0.7; lose('TOO COLD!'); return; }
+      fill += d.kind === 'gold' ? 2 : 1; score += d.kind === 'gold' ? 40 : 10 + (level - 1) * 2;
+      if (fill >= FULL) { fill = 0; served++; level++; score += 40 + level * 10; msg = 'ORDER UP!'; msgT = 1.1; }
+    }
+    function update(dt, inp) {
+      t += dt; if (msgT > 0) msgT -= dt; if (crackT > 0) crackT -= dt;
+      for (const s of splats) s.t -= dt; splats = splats.filter((s) => s.t > 0);
+      if (deadT > 0) { deadT -= dt; if (deadT <= 0) over = true; return; }
+      const sp = 140 + level * 4;
+      if (inp.pointerX != null) glass.x += (inp.pointerX - glass.x) * Math.min(1, dt * 16);
+      if (inp.left) glass.x -= sp * dt;
+      if (inp.right) glass.x += sp * dt;
+      glass.x = clamp(glass.x, GWD / 2 + 2, GW - GWD / 2 - 2);
+      spawnT -= dt;
+      if (spawnT <= 0) { spawn(); spawnT = Math.max(0.42, 1.35 - level * 0.09) * (0.75 + Math.random() * 0.5); }
+      for (const d of drops) {
+        if (deadT > 0) break;
+        if (d.t > 0) { d.t -= dt; continue; }               // still swelling at the nozzle
+        const oy = d.y; d.vy += grav() * dt; d.y += d.vy * dt;
+        if (oy < GY && d.y >= GY && Math.abs(d.x - glass.x) <= GWD / 2 + 1) { d.gone = true; caught(d); }
+        else if (d.y >= FLOOR) { d.gone = true; splats.push({ x: d.x, t: 0.8, ice: d.kind === 'ice' }); if (d.kind !== 'ice') lose('MISSED ONE'); }
+      }
+      drops = drops.filter((d) => !d.gone);
+      if (deadT > 0) drops = [];
+    }
+    function drip(c, d) {
+      const x = Math.round(d.x), y = Math.round(d.y);
+      if (d.kind === 'ice') { R(c, x - 3, y - 5, 6, 6, '#8fb8d0'); R(c, x - 2, y - 4, 4, 4, '#d8eef8'); R(c, x - 2, y - 4, 1, 1, '#ffffff'); return; }
+      const col = d.kind === 'gold' ? '#e0b04a' : '#5a2e17', hi = d.kind === 'gold' ? '#fff0b0' : '#a0643c';
+      if (d.t > 0) { const s = 1 - d.t / form(); R(c, x - 1, y - 1, 2, 1 + Math.round(s * 2), col); return; }
+      R(c, x, y - 4, 1, 1, col); R(c, x - 1, y - 3, 3, 2, col); R(c, x - 1, y - 1, 3, 1, col); R(c, x - 1, y - 3, 1, 1, hi);
+    }
+    function draw(c) {
+      R(c, 0, 0, GW, GH, '#140c08');
+      for (let y = 30; y < FLOOR; y += 12) for (let x = (y / 12) % 2 ? 0 : 6; x < GW; x += 12) R(c, x, y, 11, 11, '#1c130d');
+      R(c, 0, 15, GW, 7, '#8a5a3a'); R(c, 0, 15, GW, 1, '#c98a5a'); R(c, 0, 21, GW, 1, '#5a3520');
+      for (let x = 4; x < GW; x += 32) { R(c, x, 14, 4, 9, '#a06a42'); R(c, x, 14, 4, 1, '#d8a070'); }
+      for (const x of NOZ) { R(c, x - 3, 22, 6, 3, '#6b4430'); R(c, x - 2, 25, 4, 2, '#4a2e1e'); R(c, x - 1, 27, 2, 1, '#2a1810'); }
+      for (let k = 0; k < 3; k++) { const ph = (t * 0.5 + k / 3) % 1, x = 10 + k * 64 + Math.sin(ph * 6 + k) * 3; R(c, Math.round(x), Math.round(13 - ph * 10), 2, 2, 'rgba(244,240,234,' + (0.3 * (1 - ph)).toFixed(2) + ')'); }
+      R(c, 0, FLOOR, GW, GH - FLOOR, '#2a1810'); for (let x = 0; x < GW; x += 16) R(c, x, FLOOR, 1, GH - FLOOR, '#3b2417'); R(c, 0, FLOOR, GW, 1, '#4a2e1e');
+      for (const s of splats) {
+        const x = Math.round(s.x);
+        if (s.ice) { R(c, x - 4, FLOOR - 2, 2, 2, '#d8eef8'); R(c, x + 2, FLOOR - 3, 2, 2, '#bfe0f0'); R(c, x - 1, FLOOR - 4, 2, 2, '#ffffff'); }
+        else { R(c, x - 4, FLOOR, 9, 2, '#5a2e17'); if (s.t > 0.5) { R(c, x - 3, FLOOR - 3, 1, 2, '#5a2e17'); R(c, x + 3, FLOOR - 3, 1, 2, '#5a2e17'); } }
+      }
+      for (const d of drops) drip(c, d);
+      const gx = Math.round(glass.x) - GWD / 2, h = Math.round(fill / FULL * (GHT - 4));
+      R(c, gx + 1, GY + GHT - 2 - h, GWD - 2, h, '#6b3b22'); if (h) R(c, gx + 1, GY + GHT - 2 - h, GWD - 2, 1, '#e9d3b0');
+      R(c, gx, GY, 1, GHT, '#d8e6ee'); R(c, gx + GWD - 1, GY, 1, GHT, '#a8bcc8'); R(c, gx, GY + GHT - 2, GWD, 2, '#d8e6ee');
+      R(c, gx + 2, GY + 2, 1, GHT - 6, 'rgba(255,255,255,.35)');
+      if (crackT > 0) { R(c, gx + 5, GY + 3, 1, 3, '#ffffff'); R(c, gx + 6, GY + 6, 1, 3, '#ffffff'); R(c, gx + 7, GY + 9, 2, 1, '#ffffff'); }
+      txt(c, 'SCORE ' + pad(score, 5), 6, 4, '#f6ead8', 1, 'l', '#3b2417');
+      txt(c, 'LV ' + level, 96, 4, '#efd2a2', 1, 'c', '#3b2417');
+      for (let k = 0; k < lives; k++) { const x = GW - 10 - k * 9; R(c, x, 3, 6, 5, '#f6ead8'); R(c, x + 6, 4, 1, 2, '#f6ead8'); R(c, x + 1, 4, 4, 2, '#6b3b22'); }
+      if (msgT > 0) txt(c, msg, GW / 2, 40, msg === 'ORDER UP!' ? '#8fbf98' : '#e8643c', 1, 'c', '#140c08');
+    }
+    return { start: startGame, update, draw, get score() { return score || 0; }, get over() { return over; }, attract() { startGame(); },
+      _state: () => ({ glass: { x: glass.x }, drops: drops.map((d) => ({ x: d.x, y: d.y, kind: d.kind, falling: d.t <= 0 })), lives, level, fill, served }) };
+  }
+
+  /* =====================================================================================
+     Marshmallow Hop: the marshmallow bounces on every saucer it lands on. Steer left and right (the screen
+     wraps around) to climb into the rainy night sky; sugar cubes are a bonus, a silver spoon is a big bounce.
+     Higher up the saucers drift apart, get smaller and start to slide; biscuits crumble after one bounce.
+     ===================================================================================== */
+  function MarshmallowHop() {
+    const G = 330, JUMP = -168, SUPER = -265, Y0 = 118;     // one bounce rises about 42 px; gaps stay under 36
+    let p, plats, cubes, camY, climb, bonus, over, t, deadT, nextY, squash;
+    function addPlat(y) {
+      const h = Y0 - y, w = Math.max(14, 22 - Math.floor(h / 500) * 2);
+      const move = h > 260 && Math.random() < Math.min(0.45, h / 2400);
+      const x = 4 + Math.random() * (GW - 8 - w);
+      plats.push({ x, y, w, kind: move ? 'move' : 'saucer', vx: move ? (Math.random() < 0.5 ? -1 : 1) * (18 + Math.min(36, h / 70)) : 0, spoon: h > 120 && Math.random() < 0.06 });
+      if (h > 420 && Math.random() < 0.3) { const bx = (x + 50 + Math.random() * 60) % (GW - 26) + 4; plats.push({ x: bx, y: y - 10, w: 18, kind: 'biscuit', vx: 0 }); }
+      if (Math.random() < 0.2) cubes.push({ x: x + w / 2, y: y - 16 });
+    }
+    function gap() { const h = Y0 - nextY, lo = 14 + Math.min(14, h / 120), hi = Math.min(36, lo + 8 + Math.min(8, h / 200)); return lo + Math.random() * (hi - lo); }
+    function fill() { while (nextY > camY - 30) { addPlat(nextY); nextY -= gap(); } }
+    function startGame() {
+      p = { x: GW / 2, y: Y0, vx: 0, vy: JUMP }; plats = [{ x: GW / 2 - 20, y: Y0, w: 40, kind: 'saucer', vx: 0 }]; cubes = [];
+      camY = 0; climb = 0; bonus = 0; over = false; t = 0; deadT = 0; squash = 0; nextY = Y0 - 22; fill();
+    }
+    function update(dt, inp) {
+      t += dt; if (squash > 0) squash -= dt;
+      for (const q of plats) if (q.fall != null) { q.fall += dt; q.y += 90 * dt; }
+      if (deadT > 0) { deadT -= dt; if (deadT <= 0) over = true; return; }
+      let ax = 0;
+      if (inp.left) ax -= 1;
+      if (inp.right) ax += 1;
+      if (!ax && inp.pointerX != null) ax = clamp((inp.pointerX - p.x) / 10, -1, 1);
+      p.vx += (ax * 96 - p.vx) * Math.min(1, dt * 10);
+      p.x += p.vx * dt; if (p.x < -4) p.x += GW + 8; else if (p.x > GW + 4) p.x -= GW + 8;
+      for (const q of plats) if (q.vx) { q.x += q.vx * dt; if (q.x < 2) { q.x = 2; q.vx = Math.abs(q.vx); } else if (q.x + q.w > GW - 2) { q.x = GW - 2 - q.w; q.vx = -Math.abs(q.vx); } }
+      const oy = p.y; p.vy = Math.min(260, p.vy + G * dt); p.y += p.vy * dt;
+      if (p.vy > 0) for (const q of plats) {
+        if (q.fall != null || oy > q.y || p.y < q.y || p.x + 3 < q.x || p.x - 3 > q.x + q.w) continue;
+        p.y = q.y; p.vy = q.spoon ? SUPER : JUMP; squash = 0.12;
+        if (q.kind === 'biscuit') q.fall = 0;
+        if (q.spoon) bonus += 5;
+        break;
+      }
+      for (const k of cubes) if (!k.got && Math.abs(p.x - k.x) < 6 && Math.abs(p.y - 4 - k.y) < 8) { k.got = true; bonus += 25; }
+      cubes = cubes.filter((k) => !k.got && k.y < camY + GH + 20);
+      if (p.y < camY + 56) camY = p.y - 56;
+      climb = Math.max(climb, Y0 - p.y);
+      plats = plats.filter((q) => q.y < camY + GH + 30);
+      fill();
+      if (p.y > camY + GH + 14) deadT = 1.0;
+    }
+    const score = () => Math.floor(climb / 4) + bonus;
+    function draw(c) {
+      for (let k = 0; k < 6; k++) R(c, 0, k * 24, GW, 24, ['#0b0918', '#0e0b1e', '#110d24', '#140f29', '#17122c', '#1a1430'][k]);
+      for (let k = 0; k < 18; k++) { const x = (k * 47 + 13) % GW, y = Math.round(((k * 71) % GH) - camY * 0.08) % GH; R(c, x, (y + GH) % GH, 1, 1, (k + Math.floor(t * 2)) % 5 ? '#4a4870' : '#9a98c8'); }
+      R(c, 132, 26, 12, 12, '#e8e4cc'); R(c, 132, 26, 12, 1, '#0e0b1e'); R(c, 132, 37, 12, 1, '#0e0b1e'); R(c, 136, 29, 3, 2, '#cfcab0'); R(c, 139, 33, 2, 2, '#cfcab0');
+      for (let k = 0; k < 26; k++) { const x = (k * 37 + Math.floor(t * 18)) % GW, y = (k * 53 + Math.floor(t * 150) + Math.round(-camY * 0.3)) % GH; R(c, x, (y + GH) % GH, 1, 3, 'rgba(150,170,225,.35)'); }
+      const ry = Math.round(Y0 + 8 - camY);                 // the cafe roof you start from
+      if (ry < GH) { R(c, 0, ry, GW, GH, '#241812'); for (let x = 6; x < GW; x += 22) { R(c, x, ry + 6, 8, 6, '#f8dd9c'); R(c, x + 3, ry + 6, 1, 6, '#3a2a22'); } R(c, 0, ry, GW, 2, '#3b2a20'); }
+      for (const q of plats) {
+        const x = Math.round(q.x), y = Math.round(q.y - camY), w = Math.round(q.w);
+        if (y > GH + 4 || y < -6) continue;
+        if (q.kind === 'biscuit') { R(c, x, y, w, 3, q.fall != null ? '#8a5a30' : '#c98a4a'); R(c, x + 3, y + 1, 1, 1, '#6b4426'); R(c, x + 9, y + 1, 1, 1, '#6b4426'); R(c, x + 14, y + 1, 1, 1, '#6b4426'); continue; }
+        R(c, x + 1, y, w - 2, 1, '#fffaf0'); R(c, x, y + 1, w, 2, '#e6dcc8'); R(c, x + 2, y + 1, w - 4, 1, q.kind === 'move' ? '#e89aa6' : '#7aa0c8'); R(c, x + 4, y + 3, w - 8, 1, '#9a8a78');
+        if (q.spoon) { const sx = x + (w >> 1); R(c, sx, y - 7, 1, 7, '#c8ccd0'); R(c, sx - 1, y - 9, 3, 3, '#e8ecf0'); }
+      }
+      for (const k of cubes) { const x = Math.round(k.x), y = Math.round(k.y - camY); R(c, x - 2, y - 2, 4, 4, '#fffaf0'); R(c, x - 2, y + 1, 4, 1, '#c9b79c'); }
+      const s = squash > 0 ? 1 : 0, px = Math.round(p.x), py = Math.round(p.y - camY), w = 8 + s * 2, h = 8 - s * 2;
+      if (!(deadT > 0 && Math.floor(t * 10) % 2)) {
+        R(c, px - w / 2, py - h, w, h, '#fff4f0'); R(c, px - w / 2, py - 2, w, 2, '#f4c4cc'); R(c, px - w / 2 + 1, py - h, w - 2, 1, '#ffffff');
+        R(c, px - 2, py - h + 3, 1, 1, '#3b2417'); R(c, px + 1, py - h + 3, 1, 1, '#3b2417'); if (p.vy < 0) R(c, px - 1, py - h + 5, 2, 1, '#c24f2c');
+      }
+      txt(c, 'SCORE ' + pad(score(), 5), 6, 5, '#f6ead8', 1, 'l', '#0b0918');
+      txt(c, Math.floor(climb / 8) + ' M', GW - 6, 5, '#efd2a2', 1, 'r', '#0b0918');
+    }
+    return { start: startGame, update, draw, get score() { return p ? score() : 0; }, get over() { return over; }, attract() { startGame(); },
+      _state: () => ({ p: { x: p.x, y: p.y, vx: p.vx, vy: p.vy }, plats: plats.map((q) => ({ x: q.x, y: q.y, w: q.w, kind: q.kind, falling: q.fall != null })), camY, climb, bonus }) };
+  }
+
+  const MAKERS = { maze: BeanMaze, snake: LatteLine, bricks: SaucerSmash, stack: LayerCake, drip: DripDrop, hop: MarshmallowHop };
 
   /* =====================================================================================
      Cabinet overlay shell
