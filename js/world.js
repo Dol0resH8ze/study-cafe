@@ -18,7 +18,7 @@ window.SC = window.SC || {};
     { id: 'hall', name: 'Hall', quiet: false },
     { id: 'lobby', name: 'Lobby', quiet: false },
     { id: 'garden', name: 'Garden', quiet: false },
-    { id: 'board', name: 'Whiteboard Room', quiet: false }];
+    { id: 'attic', name: 'The Attic', quiet: true }];
   ZONES.forEach((z) => z && Object.freeze(z));
   const ZC = 1, ZL = 2, ZA = 3, ZT = 4, ZD = 5, ZH = 6, ZB = 7, ZG = 8, ZW = 9;
   const zone = new Uint8Array(W * H);
@@ -27,15 +27,14 @@ window.SC = window.SC || {};
   const fillZone = (z, i0, j0, i1, j1) => { for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) zone[idx(i, j)] = z; };
   fillZone(ZL, 0, 0, 9, 12); fillZone(ZC, 11, 0, 26, 12); fillZone(ZD, 28, 0, 39, 12);
   fillZone(ZH, 0, 14, 39, 17); fillZone(ZB, 12, 18, 17, 28);
-  fillZone(ZT, 0, 19, 10, 28); fillZone(ZA, 19, 19, 30, 28); fillZone(ZG, 32, 19, 39, 28); fillZone(ZW, 36, 19, 39, 22);
+  fillZone(ZT, 0, 19, 10, 28); fillZone(ZA, 19, 19, 30, 28); fillZone(ZG, 32, 19, 39, 28);
   const wallLine = (i0, j0, i1, j1) => { for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { kind[idx(i, j)] = K_WALL; zone[idx(i, j)] = 0; } };
   wallLine(0, 13, 39, 13); wallLine(10, 0, 10, 12); wallLine(27, 0, 27, 12);
   wallLine(0, 18, 11, 18); wallLine(18, 18, 39, 18);
   wallLine(11, 19, 11, 28); wallLine(18, 19, 18, 28); wallLine(31, 19, 31, 28);
-  wallLine(35, 19, 35, 23); wallLine(36, 23, 39, 23);          // small whiteboard room in the garden's corner
   const DOORS = [[4, 13, ZL], [5, 13, ZL], [17, 13, ZC], [18, 13, ZC], [19, 13, ZC], [33, 13, ZD], [34, 13, ZD],
     [10, 8, ZC], [10, 9, ZC], [5, 18, ZT], [6, 18, ZT], [11, 23, ZT], [11, 24, ZT],
-    [27, 18, ZA], [28, 18, ZA], [18, 23, ZA], [18, 24, ZA], [33, 18, ZG], [34, 18, ZG], [37, 18, ZW], [38, 18, ZW]];
+    [27, 18, ZA], [28, 18, ZA], [18, 23, ZA], [18, 24, ZA], [33, 18, ZG], [34, 18, ZG]];
   for (const [i, j, z] of DOORS) { kind[idx(i, j)] = K_DOOR; zone[idx(i, j)] = z; }
   const isWallT = (i, j) => inb(i, j) && kind[idx(i, j)] === K_WALL;
   const isDoorT = (i, j) => inb(i, j) && kind[idx(i, j)] === K_DOOR;
@@ -104,7 +103,7 @@ window.SC = window.SC || {};
   deco(10, 7, 'x', 'sconce'); deco(10, 10, 'x', 'hang', 1); deco(10, 11, 'x', 'sconce'); deco(10, 12, 'x', 'hang', 3);
 
   /* ===== LIBRARY  i 0..9, j 0..12  (cosier: two reading tables, four desks, a window nook) */
-  for (const i of [0, 1, 2, 7, 8, 9]) put('shelf', i, 0, { f: 'S', v: i, ladder: i === 1 });
+  for (const i of [0, 1, 2, 7]) put('shelf', i, 0, { f: 'S', v: i, ladder: i === 1 });
   for (const j of [1, 2, 3, 10, 11, 12]) put('shelf', 0, j, { f: 'E', v: 50 + j });
   put('plantTall', 3, 0, { v: 2 }); put('plantTall', 6, 0, { v: 0 }); put('plant', 4, 0, { v: 1 }); put('plant', 5, 0, { v: 3 });
   seat('armchair', 4, 1, 'S', { v: 4 }); seat('armchair', 5, 1, 'S', { v: 4 });
@@ -115,8 +114,8 @@ window.SC = window.SC || {};
   }
   put('lampFloor', 0, 4); seat('armchair', 0, 6, 'E', { v: 0 }); put('globe', 0, 8);
   for (const x of [2, 4, 6, 8]) { put('desk', x, 9, { tz: Z.desk, v: x }); seat('chair', x, 10, 'N', { study: true, v: 3 }); }
-  seat('armchair', 9, 11, 'W', { v: 3 }); put('sidetable', 9, 12, { lamp: true }); put('plantTall', 9, 1, { v: 1 });
-  inter('bookshelf', 'Bookshelf', 1, 0, [1, 1]); inter('bookshelf', 'Bookshelf', 8, 0, [8, 1]); inter('bookshelf', 'Bookshelf', 0, 2, [1, 2]);
+  seat('armchair', 9, 11, 'W', { v: 3 }); put('sidetable', 9, 12, { lamp: true });
+  inter('bookshelf', 'Bookshelf', 1, 0, [1, 1]); inter('bookshelf', 'Bookshelf', 7, 0, [7, 1]); inter('bookshelf', 'Bookshelf', 0, 2, [1, 2]);
 
   /* ===== DORM  i 28..39, j 0..12 */
   [28, 30, 32, 34, 36, 38].forEach((x) => bed(x, 0, 'S')); [29, 33, 37].forEach((x) => put('nightstand', x, 0));
@@ -176,21 +175,23 @@ window.SC = window.SC || {};
   deco(30, 18, 'y', 'poster', 1);
   deco(18, 20, 'x', 'poster', 5); deco(18, 26, 'x', 'neon', 2); deco(18, 27, 'x', 'poster', 4);
 
-  /* ===== GARDEN  i 32..39, j 19..28 minus the whiteboard room  (outdoors: patio tables, a tree, flower beds) */
+  /* ===== GARDEN  i 32..39, j 19..28  (outdoors: patio tables, a tree, flower beds, a lantern-lit bench nook) */
   put('ptable', 33, 21, { tz: Z.table, v: 0 }); seat('chair', 33, 20, 'S', { study: true, v: 10 }); seat('chair', 33, 22, 'N', { study: true, v: 10 });
   put('ptable', 37, 26, { tz: Z.table, v: 1 }); seat('chair', 37, 25, 'S', { study: true, v: 11 }); seat('chair', 37, 27, 'N', { study: true, v: 11 });
   run('planter', 32, 24, 'y', 4, { f: 'E' }); put('glamp', 34, 23); put('birdbath', 34, 26); put('glamp', 39, 25);
   put('tree', 39, 24, { v: 0 }); run('bench', 39, 27, 'y', 2, { f: 'W' });
   deco(32, 18, 'y', 'ivy', 0);
   deco(31, 20, 'x', 'ivy', 2); deco(31, 23, 'x', 'sconce'); deco(31, 27, 'x', 'ivy', 3);
-  deco(36, 23, 'y', 'ivy', 1); deco(38, 23, 'y', 'sconce');
 
-  /* ===== WHITEBOARD ROOM  i 36..39, j 19..22  (small: one rolling board, a few seats) */
-  put('wboard', 36, 20, { h: 2, f: 'E' });
-  inter('whiteboard', 'Whiteboard', 36, 20, [37, 20]); inter('whiteboard', 'Whiteboard', 36, 21, [37, 21]);
-  seat('stool', 38, 20, 'W', { v: 0 }); seat('stool', 38, 21, 'W', { v: 1 });
-  put('plant', 36, 19, { v: 2 }); put('sidetable', 39, 22, { lamp: true });
-  deco(36, 18, 'y', 'frame', 2); deco(39, 18, 'y', 'clock'); deco(35, 19, 'x', 'notice', 5); deco(35, 22, 'x', 'sconce');
+  // the garden's quiet corner (where the whiteboard room was): a bench under the ivy, a lantern, pots of herbs
+  run('bench', 37, 19, 'x', 2, { f: 'S' }); put('glamp', 36, 19); put('plantTall', 39, 19, { v: 1 }); put('plant', 39, 21, { v: 3 });
+  run('planter', 36, 22, 'x', 3, { f: 'S' });
+  deco(36, 18, 'y', 'ivy', 1); deco(38, 18, 'y', 'sconce'); deco(39, 18, 'y', 'ivy', 0);
+
+  /* ===== LIBRARY WHITEBOARD  (wall-mounted in the library's north-east corner, two chairs facing it) */
+  put('wboardw', 8, 0, { w: 2, f: 'S' });
+  inter('whiteboard', 'Whiteboard', 8, 0, [8, 1]); inter('whiteboard', 'Whiteboard', 9, 0, [9, 1]);
+  seat('chair', 8, 3, 'N', { v: 3 }); seat('chair', 9, 3, 'N', { v: 3 });
 
   /* ------------------------------------------------------------------ derived data */
   const walkableT = (i, j) => inb(i, j) && (kind[idx(i, j)] === K_FLOOR || kind[idx(i, j)] === K_DOOR);
@@ -722,7 +723,7 @@ window.SC = window.SC || {};
      lit windows; they drop to a low stub only while you are inside the room right behind them.
      The garden edge is a low hedge instead. */
   const WIN_S = { 2: 'w', 5: 'w', 8: 'w', 12: 'w', 17: 'w', 20: 'n', 23: 'n', 26: 'n', 29: 'n' };
-  const WIN_E = { 2: 'd', 6: 'd', 10: 'd', 15: 'w', 16: 'w', 21: 'w' };
+  const WIN_E = { 2: 'd', 6: 'd', 10: 'd', 15: 'w', 16: 'w' };
   const GLOW = { w: ['#f8dd9c', '#eaa95c'], n: ['#e9a6e6', '#7d6ae2'], d: ['#dcae7c', '#a8704a'] };
   const CURT = { d: '#7a5a6a' };
   function extWindow(c, ax, k, a0, a1, z0, z1, g, dark, curtain, box) {
@@ -824,7 +825,7 @@ window.SC = window.SC || {};
       if (!s.e) LINE(c, isoF(WT1, n0, h), isoF(WT1, n1, h), CAPE);
     });
   }
-  const SIGNS = { '18,13': 'cup', '5,13': 'book', '34,13': 'moon', '6,18': 'pawn', '28,18': 'pad', '34,18': 'leaf', '38,18': 'board' };
+  const SIGNS = { '18,13': 'cup', '5,13': 'book', '34,13': 'moon', '6,18': 'pawn', '28,18': 'pad', '34,18': 'leaf' };
   function lintelSprite(i, j) {
     const row = conn(i - 1, j) && conn(i + 1, j) && !(conn(i, j - 1) && conn(i, j + 1));
     const sg = SIGNS[i + ',' + j] || '', z = zone[idx(i, j)];
@@ -1239,6 +1240,18 @@ window.SC = window.SC || {};
     [['#2a2e3a', 0.5], ['#3e5a8e', 0.7], ['#c0453a', 0.9], ['#3f8a55', 1.1]].forEach(([col, y]) => { const a = isoF(0.66, y, 20), b = isoF(0.66, y + 0.12, 20); P.rect(c, b[0], b[1] - 1, Math.max(1, a[0] - b[0]), 1, col); });
     const e = isoF(0.66, 1.4, 20); P.rect(c, e[0] - 2, e[1] - 2, 4, 2, '#3a3f44'); P.rect(c, e[0] - 2, e[1] - 2, 4, 1, '#c9c2b4');
   };
+  DRAW.wboardw = (c) => {
+    // whiteboard hung on the back wall, two tiles wide: aluminium frame, marker tray, a magnet or two
+    const FR = '#9aa1a6', FRD = '#6f767b', SURF = '#eef1ec';
+    B(c, 0.06, 0.0, 1.88, 0.1, 37, 22, FRD, { top: '#c4cacd', left: FRD, right: FR });
+    F(c, 'y', 0.1, 0.06, 1.94, 22, 59, FR); F(c, 'y', 0.1, 0.06, 1.94, 58, 59, '#c4cacd');
+    F(c, 'y', 0.1, 0.11, 1.89, 25, 57, SURF); F(c, 'y', 0.1, 0.11, 1.89, 56, 57, '#d9ded9');
+    for (const x of [0.06, 1.9]) F(c, 'y', 0.1, x, x + 0.04, 22, 59, FRD);
+    B(c, 0.28, 0.1, 1.44, 0.1, 2, 20, '#8a9094', { top: '#a7adb1' });
+    [['#2a2e3a', 0.4], ['#3e5a8e', 0.58], ['#c0453a', 0.76], ['#3f8a55', 0.94]].forEach(([col, x]) => { const a = isoF(x, 0.15, 22), b = isoF(x + 0.12, 0.15, 22); P.rect(c, a[0], a[1] - 1, Math.max(1, b[0] - a[0]), 1, col); });
+    const e = isoF(1.3, 0.15, 22); P.rect(c, e[0] - 2, e[1] - 2, 4, 2, '#3a3f44'); P.rect(c, e[0] - 2, e[1] - 2, 4, 1, '#c9c2b4');
+    for (const [x, z, col] of [[0.2, 55, '#e8643c'], [1.78, 54, '#3f8a55']]) { const q = isoF(x, 0.1, z); P.rect(c, q[0] - 1, q[1] - 1, 2, 2, col); }
+  };
   DRAW.tvstand = (c, o) => {
     const wc = '#4a3a34', E = o.f === 'E', m = o.ends.indexOf('m') >= 0, p = o.ends.indexOf('p') >= 0, a0 = m ? 0.04 : 0, a1 = p ? 0.96 : 1;
     const ax = E ? 'x' : 'y';
@@ -1589,6 +1602,21 @@ window.SC = window.SC || {};
         });
         continue;
       }
+      if (o.t === 'wboardw') {          // wall board: frame sprite, then the live drawing (state.board) on the y-plane
+        let ws = null;
+        const wsp = () => ws || (ws = P.sprite('obj|wboardw', 112, 132, 40, 96, (c) => DRAW.wboardw(c, o)));
+        const Y = o.j + 0.1, xa = o.i + 0.11, xb = o.i + 1.89, z0 = 25, z1 = 57;
+        addD(o.i + o.j + 1, 0, px, py, BEXT, (ctx) => {
+          P.blit(ctx, wsp(), px, py);
+          const tex = ST.board;
+          if (!tex || !tex.width) return;
+          ctx.save();
+          ctx.transform((xb - xa) * 24 / tex.width, (xb - xa) * 12 / tex.width, 0, (z1 - z0) / tex.height, Math.round((xa - Y) * 24), Math.round((xa + Y) * 12 - z1));
+          ctx.imageSmoothingEnabled = false; ctx.drawImage(tex, 0, 0);
+          ctx.restore();
+        });
+        continue;
+      }
       if (o.t === 'wboard') {
         let ws = null;
         const wsp = () => ws || (ws = P.sprite('obj|wboard', 112, 132, 64, 96, (c) => DRAW.wboard(c, o)));
@@ -1693,6 +1721,7 @@ window.SC = window.SC || {};
           HALOS.push([E ? o.i + 0.8 : cx, E ? cy : o.j + 0.8, 54, 12, col, 0.08]); break;
         }
         case 'wboard': POOLS.push([o.i + 1.2, o.j + 1, 1.3, '235,245,255', 0.04]); break;
+        case 'wboardw': POOLS.push([o.i + 1, o.j + 1, 1.3, '235,245,255', 0.05]); break;
         case 'tvstand': if (o.k === 1) DYN.push({ x: o.f === 'E' ? o.i + 1.6 : cx, y: o.f === 'E' ? cy : o.j + 1.6, r: 1.7, rgb: '140,180,255', ph: o.j }); break;
         case 'claw': HALOS.push([cx, cy, 56, 13, '110,230,220', 0.08]); POOLS.push([cx, o.j + 1.3, 1.1, '255,150,190', 0.06]); break;
         case 'vending': POOLS.push([cx, o.j + 1.3, 1.2, '190,220,255', 0.06]); HALOS.push([cx, o.j + 0.8, 38, 14, '190,220,255', 0.05]); break;

@@ -78,14 +78,14 @@
   check(Wd.walkable(Bz.orderSpot[0], Bz.orderSpot[1]) && reach(Bz.orderSpot) && adj(Bz.orderSpot, Bz.counter.i, Bz.counter.j) && Math.abs(Bz.till[0] - (Bz.counter.i + 0.5)) < 0.01,
     'orderSpot ' + Bz.orderSpot + ' walkable+reachable, in front of till counter ' + JSON.stringify(Bz.counter));
   const zt = {}; for (let j = 0; j < Wd.H; j++) for (let i = 0; i < Wd.W; i++) { const z = Wd.zoneAt(i + 0.5, j + 0.5); zt[z.id] = (zt[z.id] || 0) + 1; }
-  check(['cafe', 'library', 'arcade', 'tabletop', 'dorm', 'hall', 'lobby', 'garden', 'board'].every((z) => zt[z] > 0), 'zones ' + JSON.stringify(zt) + ' quiet=' + Wd.zones.filter((z) => z.quiet).map((z) => z.id));
+  check(['cafe', 'library', 'arcade', 'tabletop', 'dorm', 'hall', 'lobby', 'garden'].every((z) => zt[z] > 0), 'zones ' + JSON.stringify(zt) + ' quiet=' + Wd.zones.filter((z) => z.quiet).map((z) => z.id));
   out(fails ? fails + ' CHECKS FAILED' : 'ALL CHECKS PASSED', !!fails);
 
   /* ---------------- fake state + render ---------------- */
   const ROOMS = {
     cafe: { r: [10, 0, 28, 14], v: [18.5, 4.5] }, library: { r: [0, 0, 11, 14], v: [5.5, 3.5] }, dorm: { r: [27, 0, 41, 14], v: [33.5, 10.5] },
     hall: { r: [0, 12, 41, 19], v: [20.5, 15.5] }, lobby: { r: [10, 17, 20, 31], v: [15, 26.5] }, tabletop: { r: [0, 18, 12, 31], v: [5.5, 24.5] },
-    arcade: { r: [17, 18, 32, 31], v: [24.5, 24.5] }, garden: { r: [30, 18, 42, 31], v: [35.5, 26.5] }, board: { r: [31, 15, 42, 26], v: [37.5, 20.5] },
+    arcade: { r: [17, 18, 32, 31], v: [24.5, 24.5] }, garden: { r: [30, 18, 42, 31], v: [35.5, 26.5] }, board: { r: [3, -1, 12, 7], v: [8.5, 2.5] }, nook: { r: [31, 15, 42, 26], v: [37.5, 20.5] },
     outside: { r: [-3, 16, 44, 37], v: [20.5, 15.5] }, street: { r: [6, 27, 30, 37], v: [20.5, 15.5] }, east: { r: [36, 2, 46, 20], v: [20.5, 15.5] }, map: { r: [-6, -6, 46, 37], v: [20.5, 15.5] }, noviewer: { r: [-6, -6, 46, 37], v: null },
   };
   const room = (location.hash || '#cafe').slice(1), R = ROOMS[room] || ROOMS.cafe;
