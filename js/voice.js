@@ -396,7 +396,7 @@ window.SC = window.SC || {};
       }
       if (!c) {
         if (d.type !== 'offer') return;
-        if (!acceptable(api.ents.get(id))) { sendTo(id, { t: 'bye', sid: '-', why: 'full' }); return; }
+        if (!acceptable(api.ents.get(id))) { sendTo(id, { t: 'bye', sid: '-', why: conns.size >= HARD_CAP ? 'full' : 'range' }); return; }
         c = openConn(id);
       }
       c.rsid = m.sid;
