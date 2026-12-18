@@ -166,13 +166,16 @@ window.SC = window.SC || {};
   }
   const HOP_OUT = 0.3, HOP_IN = 0.35;          // a quick fade when someone takes the stairs to another floor
   function hopWait(e, p) {                     // true while e fades out before jumping to p on another floor
-    if (Math.hypot(p[0] - e.x, p[1] - e.y) < 2.5 || flAt(p[0], p[1]) === floorOf(e)) return false;
+    if (Math.hypot(p[0] - e.x, p[1] - e.y) < 2.5 || flAt(p[0], p[1]) === floorOf(e)) { e.hopOut = null; return false; }
     if (e.hopOut == null) e.hopOut = clock;
     if (clock - e.hopOut < HOP_OUT) return true;
     e.hopOut = null; e.x = e.tx = p[0]; e.y = e.ty = p[1]; e.hopT = clock;
     return false;
   }
-  const hopAlpha = (e) => (e.hopOut != null ? Math.max(0, 1 - (clock - e.hopOut) / HOP_OUT) : e.hopT != null && clock - e.hopT < HOP_IN ? Math.max(0, (clock - e.hopT) / HOP_IN) : 1);
+  const hopAlpha = (e) => {
+    if (e.hopOut != null) { if (clock - e.hopOut > HOP_OUT + 0.25) e.hopOut = null; else return Math.max(0, 1 - (clock - e.hopOut) / HOP_OUT); }   // (a fade that was cut short)
+    return e.hopT != null && clock - e.hopT < HOP_IN ? Math.max(0, (clock - e.hopT) / HOP_IN) : 1;
+  };
   function findPath1(sx, sy, gi, gj) {
     const si = Math.floor(sx), sj = Math.floor(sy);
     if (!walk(gi, gj)) return null;

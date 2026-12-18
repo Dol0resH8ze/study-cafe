@@ -2,7 +2,7 @@
    Run one with test/tools/drive.sh <name> /tmp/out.png; each logs DRIVE lines and ends with "DRIVE world-ok <name>". */
 (function () {
   'use strict';
-  const NAMES = ['attic', 'attic4', 'atticsit', 'atticoff', 'atticpeer', 'secret', 'wbcorner', 'mybed', 'mybedoff', 'mybedpeer'];
+  const NAMES = ['attic', 'attic4', 'atticsit', 'atticoff', 'atticpeer', 'secret', 'secretshut', 'wbcorner', 'mybed', 'mybedoff', 'mybedpeer'];
   const h = (location.hash || '').slice(1);
   if (NAMES.indexOf(h) < 0) return;
   const T = SC.main._test, A = SC.main.api;
@@ -48,6 +48,11 @@
       waitFor(() => !me().path.length, 20);
       log('down floor', A.viewFloor(), 'zone', A.zoneAt(me().x, me().y).id, 'at', me().x.toFixed(1), me().y.toFixed(1));
       expect(A.viewFloor() === 0 && A.zoneAt(me().x, me().y).id === 'library', 'stairs down');
+      T.setZoom(4); T.skip(0.5); T.render();
+    } else if (h === 'secretshut') {
+      // someone who doesn't know the secret: a bookcase like the others, one book sticking out
+      T.walkTo(1, 5); waitFor(() => !me().path.length, 40);
+      log('known', SC.house.known, 'at', me().x.toFixed(1), me().y.toFixed(1));
       T.setZoom(4); T.skip(0.5); T.render();
     } else if (h === 'atticoff') {
       upstairs(); const s = atticSeat(); T.sit(s); waitFor(() => me().pose === 'sit', 30);

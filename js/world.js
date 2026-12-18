@@ -2232,8 +2232,10 @@ window.SC = window.SC || {};
     const bx = (x, y, w, d, h, z, cl, op) => (E ? B(c, y, x, d, w, h, z, cl, op) : B(c, x, y, w, d, h, z, cl, op));
     bx(0.1, 0.24, 0.8, 0.54, 13, 0, col, { top: sh(col, 0.12) });
     bx(0.12, 0.26, 0.76, 0.5, 5, 13, sh(col, 0.1), { top: sh(col, 0.22) });
-    for (const a of [0.28, 0.64]) bx(a, 0.23, 0.07, 0.56, 18.5, 0, STR, { top: sh(STR, 0.2) });
-    for (const a of [0.1, 0.84]) bx(a, 0.72, 0.06, 0.07, 13, 0, BR, { top: sh(BR, 0.2) });
+    const fr = (k, a0, a1, z0, z1, cl) => F(c, E ? 'x' : 'y', k, a0, a1, z0, z1, cl);          // on the front faces
+    const tp = (x0, y0, x1, y1, z, cl) => (E ? TOP(c, y0, x0, y1, x1, z, cl) : TOP(c, x0, y0, x1, y1, z, cl));
+    for (const a of [0.28, 0.64]) { fr(0.78, a, a + 0.07, 0, 13, STR); fr(0.76, a, a + 0.07, 13, 18, STR); tp(a, 0.26, a + 0.07, 0.76, 18, sh(STR, 0.15)); }
+    for (const a of [0.1, 0.84]) { fr(0.78, a, a + 0.06, 0, 3, BR); fr(0.78, a, a + 0.06, 10, 13, BR); }
     const q = E ? isoF(0.78, 0.5, 12) : isoF(0.5, 0.78, 12); P.rect(c, q[0] - 1, q[1] - 2, 3, 3, BR); PX(c, q[0], q[1] - 1, '#3a2a1a');
   };
   DRAW.crate = (c, o) => {
