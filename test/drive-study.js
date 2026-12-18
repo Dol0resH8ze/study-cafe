@@ -3,7 +3,7 @@
    each logs DRIVE lines and ends with "DRIVE study-ok <name>". */
 (function () {
   'use strict';
-  const NAMES = ['studytodo', 'studypeer', 'studygoal', 'studytable', 'studyjoin', 'studytab', 'studywinter', 'studytree', 'studysky', 'studysaved'];
+  const NAMES = ['studytodo', 'studypeer', 'studygoal', 'studytable', 'studyjoin', 'studytab', 'studywinter', 'studytree', 'studysky', 'studysaved', 'studygarland'];
   const h = (location.hash || '').slice(1);
   if (NAMES.indexOf(h) < 0) return;
   const T = SC.main._test, A = SC.main.api, S = SC.study;
@@ -150,7 +150,7 @@
         log('panel', $('stPhase').textContent, $('stLeft').textContent, $('stWho').textContent);
       }
     }
-    if (h === 'studywinter' || h === 'studytree' || h === 'studysky') {
+    if (h === 'studywinter' || h === 'studytree' || h === 'studysky' || h === 'studygarland') {
       const W = SC.world, ev = [];
       document.addEventListener('cafe:season', (e) => ev.push(e.detail && e.detail.season));
       log('season before', W.season, 'button', !!$('winterBtn'), $('winterBtn') && $('winterBtn').getAttribute('aria-pressed'));
@@ -167,6 +167,9 @@
         expect(W.season === 'winter', 'store sync');
         T.walkTo(21, 27); waitFor(() => !me().path.length, 40); T.setZoom(2); T.skip(2);
         log('at', me().x.toFixed(1), me().y.toFixed(1), 'open air', W.openAir(15, 33));
+      } else if (h === 'studygarland') {
+        T.walkTo(11, 7); waitFor(() => !me().path.length, 60); T.setZoom(2); T.skip(1);
+        log('at', A.zoneAt(me().x, me().y).name);
       } else if (h === 'studytree') {
         T.walkTo(14, 22); waitFor(() => !me().path.length, 40); T.setZoom(4); T.skip(1.5);
         log('in the lobby', A.zoneAt(me().x, me().y).name);
@@ -176,7 +179,7 @@
         log('attic floor', A.viewFloor());
       }
     }
-    if (h.indexOf('studyw') === 0 || h === 'studytree' || h === 'studysky') document.querySelectorAll('#toasts .toast').forEach((d) => d.remove());
+    if (h.indexOf('studyw') === 0 || h === 'studytree' || h === 'studysky' || h === 'studygarland') document.querySelectorAll('#toasts .toast').forEach((d) => d.remove());
     T.render(); T.render();
     log('study-ok', h);
   } catch (e) { console.error('DRIVE fail ' + (e && e.stack || e)); }
