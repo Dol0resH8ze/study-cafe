@@ -2,7 +2,7 @@
    Run one with test/tools/drive.sh <name> /tmp/out.png; each logs DRIVE lines and ends with "DRIVE world-ok <name>". */
 (function () {
   'use strict';
-  const NAMES = ['attic', 'attic4', 'atticsit', 'atticoff', 'atticpeer', 'secret', 'wbcorner', 'bed', 'bedoff', 'bedpeer'];
+  const NAMES = ['attic', 'attic4', 'atticsit', 'atticoff', 'atticpeer', 'secret', 'wbcorner', 'mybed', 'mybedoff', 'mybedpeer'];
   const h = (location.hash || '').slice(1);
   if (NAMES.indexOf(h) < 0) return;
   const T = SC.main._test, A = SC.main.api;
@@ -80,8 +80,53 @@
       log('board open', !document.getElementById('wbPanel').hidden, 'zone', A.zoneAt(me().x, me().y).id, 'at', me().x.toFixed(1), me().y.toFixed(1));
       expect(A.zoneAt(me().x, me().y).id === 'library', 'whiteboard not in the library');
       T.render();
-    } else if (SC.world && h.indexOf('bed') === 0 && SC.house && SC.house.bedTest) {
-      SC.house.bedTest(h, { T, A, log, waitFor, expect, pres });
+    } else if (h === 'mybed') {
+      // walk into the dorm, open "Decorate my bed", claim the bed, pick a blanket and a poster
+      T.walkTo(33, 10); waitFor(() => !me().path.length, 40); T.skip(1);
+      const btn = document.querySelector('.bedbtn');
+      log('in dorm', A.zoneAt(me().x, me().y).id, 'button shown', !!btn && !btn.hidden);
+      expect(btn && !btn.hidden, 'no Decorate my bed button in the dorm');
+      btn.click();
+      const panel = SC.house.bed.panel;
+      log('panel open', !panel.hidden, 'title', panel.querySelector('h2').textContent, 'bed', SC.house.bed.draft && SC.house.bed.draft.bed);
+      panel.querySelector('.bedp-sw .sw[data-id="teal"]').click(); panel.querySelector('.bedp-po .po[data-id="cat"]').click();
+      panel.querySelector('.bedp-act .pri').click();
+      const saved = SC.store.get('studycafe.v5.bed', null);
+      log('saved', saved, 'presence bd', T.presence().cafe.bd, 'me.bedDecor', me().bedDecor && me().bedDecor.poster);
+      expect(saved && saved.blanket === 'teal' && saved.poster === 'cat' && Array.isArray(T.presence().cafe.bd), 'bed not saved');
+      // clicking my own bed opens the panel instead of a nap
+      const b = A.bedById(saved.bed); panel.querySelector('.x').click();
+      const hb = T.hit(b.i + 0.5, b.j + 0.5, 14);
+      log('click own bed ->', hb && hb.type);
+      if (hb && hb.type === 'mod') hb.act();
+      log('panel again', !panel.hidden, panel.querySelector('h2').textContent);
+      SC.house.bed.choose('poster', 'cheer');
+      T.setZoom(3); T.skip(0.5); T.render();
+    } else if (h === 'mybedoff') {
+      // my bed is far from the attic; logging off up there still walks me down to my own bed
+      const b = A.beds()[A.beds().length - 1];
+      SC.store.set('studycafe.v5.bed', { bed: b.id, blanket: 'lilac', poster: 'planet' }); T.skip(0.2);
+      log('mine', SC.house.bed.mine);
+      upstairs(); log('up', A.viewFloor());
+      T.logOff(); waitFor(() => me().pose === 'sleep', 90);
+      log('asleep', me().pose === 'sleep', 'in', me().bed && me().bed.id, 'mine', b.id);
+      expect(me().bed === b, 'did not sleep in my own bed');
+      T.render();
+    } else if (h === 'mybedpeer') {
+      // a classmate's claimed bed is theirs: it shows their blanket, I can't claim it, my log-off skips it
+      const theirs = A.beds()[0];
+      T.peer('peer-bd', pres({ n: 'Rafi', x: 33.5, y: 10.5, bd: [theirs.id, 'honey', 'peaks'] }));
+      T.peer('peer-bad', pres({ n: 'Bo', x: 34.5, y: 10.5, bd: ['bed-999', '<b>', 'x'.repeat(500)] }));
+      const r = A.ents.get('peer-bd'), bad = A.ents.get('peer-bad');
+      log('their decor', r.bedDecor, 'bad decor', bad.bedDecor);
+      expect(r.bedDecor && r.bedDecor.bed === theirs.id && bad.bedDecor === null, 'peer bd validation');
+      SC.house.bed.open(theirs);
+      log('open theirs ->', SC.house.bed.panel.hidden ? 'refused' : 'opened');
+      expect(SC.house.bed.panel.hidden, 'opened a bed someone else claimed');
+      const pick = SC.mods.get('house').pickBed(me());
+      log('my log-off bed', pick && pick.id, 'not theirs', pick !== theirs);
+      expect(pick && pick !== theirs, 'pickBed chose a claimed bed');
+      T.walkTo(30, 3); waitFor(() => !me().path.length, 40); T.setZoom(3); T.skip(0.5); T.render();
     }
     log('world-ok', h);
   } catch (e) { fail((e && e.stack) || e); }

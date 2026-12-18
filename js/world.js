@@ -130,7 +130,7 @@ window.SC = window.SC || {};
   run('divider', 32, 6, 'x', 7);
   [32, 34, 36, 38].forEach((x) => bed(x, 7, 'S')); put('nightstand', 33, 7); put('nightstand', 37, 7);
   put('plant', 39, 12, { v: 2 }); put('plant', 31, 12, { v: 0 }); put('plant', 39, 6, { v: 1 });
-  deco(27, 1, 'x', 'hang', 2); deco(27, 10, 'x', 'hang', 0); deco(27, 3, 'x', 'frame', 3); deco(27, 8, 'x', 'frame', 4); deco(27, 6, 'x', 'sconce'); deco(27, 11, 'x', 'sconce');
+  deco(27, 1, 'x', 'hang', 2); deco(27, 10, 'x', 'hang', 0); deco(27, 3, 'x', 'frame', 3); deco(27, 8, 'x', 'frame', 4); deco(27, 5, 'x', 'sconce'); deco(27, 12, 'x', 'sconce');
 
   /* ===== HALL  i 0..39, j 14..17 */
   put('plantTall', 0, 14, { v: 0 }); run('bench', 1, 14, 'x', 2, { f: 'S' }); put('plant', 7, 14, { v: 1 });
@@ -934,10 +934,10 @@ window.SC = window.SC || {};
 
   /* beds: base (frame, mattress, pillow), made blanket, footboard */
   const QUILT = ['#9c5b52', '#5e6f86', '#6f7d5c', '#b98a5e', '#7a5a7a', '#8a6a4a', '#4f6e78'];
-  function bedSprites(o) {
+  function bedSprites(o, qc) {                     // qc: a chosen blanket colour (decorated beds)
     const S = o.dir === 'S', key = 'bed|' + o.dir + '|' + (o.v % 7);
     const R = (x, y, w, d) => S ? [x, y, w, d] : [y, x, d, w];
-    const fr = ['#6b4630', '#7a5236', '#5c3d2a'][o.v % 3], q = QUILT[o.v % 7];
+    const fr = ['#6b4630', '#7a5236', '#5c3d2a'][o.v % 3], q = qc || QUILT[o.v % 7];
     const bx = (r, h, z0, col, op) => B(c0, r[0], r[1], r[2], r[3], h, z0, col, op);
     let c0 = null;
     const mk = (part, fn) => P.sprite(key + '|' + part, 128, 110, 64, 60, (c) => { c0 = c; fn(c); });
@@ -951,7 +951,7 @@ window.SC = window.SC || {};
         bx(R(0.17, 0.13, 0.66, 0.3), 4, 13, '#f3efe6', { top: '#fffcf4' });
         const p = R(0.2, 0.17, 0.6, 0.02); TOP(c, p[0], p[1], p[0] + p[2], p[1] + p[3], 17, '#e2dccf');
       }),
-      blanket: mk('k', (c) => {
+      blanket: mk('k' + (qc || ''), (c) => {
         bx(R(0.07, 0.5, 0.86, 1.38), 3, 12, q, { top: q });
         for (const yy of [0.8, 1.1, 1.4, 1.7]) { const r = R(0.07, yy, 0.86, 0.025); TOP(c, r[0], r[1], r[0] + r[2], r[1] + r[3], 15, sh(q, -0.18)); }
         for (const xx of [0.36, 0.64]) { const r = R(xx, 0.62, 0.02, 1.26); TOP(c, r[0], r[1], r[0] + r[2], r[1] + r[3], 15, sh(q, -0.12)); }
@@ -1627,12 +1627,18 @@ window.SC = window.SC || {};
       if (o.t === 'bed') {
         const S = bedSprites(o), b = o.bed;
         const hx = b.dir === 'S' ? b.i + 0.5 : b.i + 0.3, hy = b.dir === 'S' ? b.j + 0.3 : b.j + 0.5, hp = iso(hx, hy);
+        const BK = new Map(), spot = posterSpot(b);
         addD(o.i + o.j + 2 - 0.02, 0, px, py, BEXT, (ctx) => {
           P.blit(ctx, S.base, px, py);
-          const sl = getM(ST.sleepers, b.id);
-          if (sl && SC.chars && SC.chars.drawLying) SC.chars.drawLying(ctx, sl.look, hp[0], hp[1], { dir: b.dir, z: Z.bed, t: NOW / 1000 });
-          else P.blit(ctx, S.blanket, px, py);
+          const sl = getM(ST.sleepers, b.id), dc = getM(ST.bedDecor, b.id), bc = dc ? BLANKET_C.get(dc.blanket) : null;
+          if (sl && SC.chars && SC.chars.drawLying) SC.chars.drawLying(ctx, sl.look, hp[0], hp[1], bc ? { dir: b.dir, z: Z.bed, t: NOW / 1000, blanket: bc } : { dir: b.dir, z: Z.bed, t: NOW / 1000 });
+          else P.blit(ctx, bc ? (BK.get(bc) || BK.set(bc, bedSprites(o, bc).blanket).get(bc)) : S.blanket, px, py);
           P.blit(ctx, S.foot, px, py);
+        });
+        addD(spot.d, 0, px, py, [40, 80, 40, 10], (ctx) => {          // the poster above a decorated bed (fades with a cut wall)
+          const dc = getM(ST.bedDecor, b.id); if (!dc || !POSTER_BY.has(dc.poster)) return;
+          const w = spot.cut ? CUTAT.get(spot.cut) : null, a = w ? 1 - w.t : 1; if (a < 0.03) return;
+          const pa = ctx.globalAlpha; ctx.globalAlpha = pa * a; P.blit(ctx, posterSprite(dc.poster, spot.type), px, py); ctx.globalAlpha = pa;
         });
         continue;
       }
@@ -2141,6 +2147,63 @@ window.SC = window.SC || {};
     rainDrawables(out, v); windowDrips(out, v);
     return out;
   }
+  /* ================================================================== decorated beds: blankets + posters */
+  // state.bedDecor (bed id -> { blanket, poster }) comes from house.js; the ids are listed in SC.world.decor.
+  const BLANKETS = [['rose', 'Rose', '#c4707e'], ['tomato', 'Tomato', '#cf6a43'], ['honey', 'Honey', '#d6a548'], ['sage', 'Sage', '#7d9b66'],
+    ['teal', 'Teal', '#3f8a86'], ['sky', 'Sky', '#5b89c4'], ['lilac', 'Lilac', '#8c72b5'], ['night', 'Night', '#3b4766']];
+  const BLANKET_C = new Map(BLANKETS.map((b) => [b[0], b[2]]));
+  // posters are 8 x 12 "fat pixel" maps (2 x 2 world pixels each), top row first, plus one 16 x 24 lettered poster
+  const POSTERS = [
+    ['sky', 'Night sky', { n: '#1e2650', s: '#f6efd6', y: '#ffe39a', m: '#efe2b0', k: '#141a33' },
+      ['nnnnnnnn', 'nnsnnymn', 'nnnnnnmm', 'nsnnnnmm', 'nnnnnnym', 'nnnysnnn', 'snnnnnns', 'nnnnnnnn', 'nnnnsnnn', 'kknnnnkk', 'kkkknkkk', 'kkkkkkkk']],
+    ['peaks', 'Mountains', { s: '#9ec3d6', l: '#f3e2a0', w: '#f2f4f2', g: '#6b7a8a', d: '#4a5566', f: '#4d6b3a' },
+      ['ssssssll', 'ssssssll', 'sssswsss', 'ssswgwss', 'sswggdws', 'swgggddw', 'wgggdddg', 'ggddddgg', 'gfddddff', 'ffffffff', 'ffffffff', 'ffffffff']],
+    ['cat', 'Cat', { p: '#f2c9a0', k: '#2a2228', y: '#e8d24a', r: '#e88a9a' },
+      ['pppppppp', 'pkppppkp', 'pkkppkkp', 'pkkkkkkp', 'pkykkykp', 'pkkkrkkp', 'ppkkkkpp', 'pppkkppp', 'ppkkkkpp', 'pkkkkkkp', 'pkkkkkkk', 'ppppppkp']],
+    ['plant', 'Plant', { c: '#efe6cf', g: '#5f8445', G: '#7fa055', t: '#c0704a', T: '#9a5838' },
+      ['cccccccc', 'ccccGccc', 'ccGcgGcc', 'cGgGgcGc', 'ccGggGcc', 'cGcggcGc', 'ccGggGcc', 'cccggccc', 'cTttttTc', 'ccttttcc', 'ccttttcc', 'cccccccc']],
+    ['wave', 'Wave', { s: '#f1e6cf', u: '#e8a04a', f: '#ffffff', b: '#3f7fb0', d: '#2a5a86' },
+      ['ssssssss', 'ssssuuss', 'sssuuuus', 'ssssuuss', 'ssffssss', 'sfbbfsss', 'fbbdbfss', 'bbdsbbff', 'bdssdbbb', 'bbbbbbbb', 'dbbdbbdb', 'dddddddd']],
+    ['planet', 'Planet', { n: '#20183a', o: '#e8964a', O: '#c9703a', r: '#e8d9a0', s: '#f6efd6' },
+      ['nnnnnnsn', 'nsnnnnnn', 'nnnoonnn', 'nnooOonn', 'rronOOrr', 'nrrrrrrn', 'nnoOOonn', 'nnnoonnn', 'nsnnnnnn', 'nnnnnsnn', 'snnnnnnn', 'nnnsnnnn']],
+    ['coffee', 'Coffee', { t: '#3f8a86', s: '#cfe0dc', w: '#f6efe4', c: '#6b4228', r: '#e8643c' },
+      ['tttttttt', 'ttsttstt', 'tttsttst', 'ttsttstt', 'tttsttst', 'twwwwwtt', 'twccccwt', 'twrrrrww', 'twwwwwtw', 'twwwwwwt', 'ttwwwwtt', 'tttttttt']],
+    ['cheer', 'You got this', null, null],
+  ];
+  const POSTER_BY = new Map(POSTERS.map((p) => [p[0], p]));
+  const FONT3 = { Y: '101101010010010', O: '111101101101111', U: '101101101101111', G: '111100101101111', T: '111010010010010', H: '101101111101101', I: '111010010010111', S: '111100111001111' };
+  const posterGrid = new Map();
+  function posterPx(id) {                            // -> { w, h, at(x, y) -> colour or null }
+    let g = posterGrid.get(id); if (g) return g;
+    const p = POSTER_BY.get(id); if (!p) return null;
+    if (p[3]) { const rows = p[3], pal = p[2]; g = { w: 8, h: 12, at: (x, y) => pal[(rows[y] || '')[x]] || null }; }
+    else {                                           // "YOU / GOT / THIS" in a 3x5 font on coral, a little heart below
+      const cells = new Map(), put1 = (x, y, c) => cells.set(x + ',' + y, c);
+      [['YOU', 2, 2], ['GOT', 2, 8], ['THIS', 0, 14]].forEach(([w, x0, y0]) => [...w].forEach((ch, k) => { const b = FONT3[ch]; for (let n = 0; n < 15; n++) if (b[n] === '1') put1(x0 + k * 4 + (n % 3) + (w.length === 3 ? 1 : 0), y0 + ((n / 3) | 0), '#fff4e0'); }));
+      ['01010', '11111', '01110', '00100'].forEach((r, y) => [...r].forEach((v, x) => { if (v === '1') put1(x + 5, y + 20, '#c8404a'); }));
+      g = { w: 16, h: 24, at: (x, y) => cells.get(x + ',' + y) || '#e8826a' };
+    }
+    posterGrid.set(id, g); return g;
+  }
+  function posterArt(c, id, type) {                  // on the wall above a bed: 'N' north wall, 'W' west wall, 'D' leaning on the divider
+    const g = posterPx(id); if (!g) return;
+    const ax = type === 'W' ? 'x' : 'y', k = type === 'W' ? 27 + WT1 + 0.012 - 28 : type === 'D' ? -0.4 : 0.03, z0 = type === 'D' ? 31 : 38;
+    const a0 = 0.17, wd = 16 / 24, cw = wd / g.w, ch = 24 / g.h;
+    const U = (u0, u1) => (ax === 'x' ? [a0 + wd - u1, a0 + wd - u0] : [a0 + u0, a0 + u1]);    // left to right as you look at the wall
+    const fr = U(-0.03, wd + 0.03); F(c, ax, k, fr[0], fr[1], z0 - 1, z0 + 25, 'rgba(30,20,16,0.45)');
+    for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) { const col = g.at(x, y); if (!col) continue; const u = U(x * cw, (x + 1) * cw); F(c, ax, k, u[0], u[1], z0 + (g.h - 1 - y) * ch, z0 + (g.h - y) * ch, col); }
+    for (const t of [0.02, wd - 0.1]) { const u = U(t, t + 0.08); F(c, ax, k, u[0], u[1], z0 + 22, z0 + 25, 'rgba(240,230,200,0.85)'); }
+  }
+  const posterSprite = (id, type) => P.sprite('poster|' + id + '|' + type, 64, 76, 32, 72, (c) => posterArt(c, id, type));
+  function posterCanvas(id, scale) {                 // flat preview for the decorating panel
+    const g = posterPx(id), s = Math.max(1, scale | 0 || 2), cv = document.createElement('canvas'); cv.width = 16 * s; cv.height = 24 * s;
+    if (!g) return cv;
+    const c = cv.getContext('2d'), cw = 16 / g.w, ch = 24 / g.h;
+    for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) { const col = g.at(x, y); if (col) { c.fillStyle = col; c.fillRect(x * cw * s, y * ch * s, cw * s, ch * s); } }
+    return cv;
+  }
+  const posterSpot = (b) => (b.dir === 'E' ? { type: 'W', d: b.i + b.j + 0.5, cut: (b.i - 1) + ',' + b.j } : { type: b.j === 0 ? 'N' : 'D', d: b.i + b.j + 0.5 });
+
   /* ================================================================== THE ATTIC (floor 1) + the secret bookcase */
   // main.js draws one floor at a time: drawFloor / drawables / drawLighting switch on view.floor (else the viewer's
   // position). Upstairs only the attic is drawn, floating in the dark; downstairs never shows it.
@@ -2374,6 +2437,9 @@ window.SC = window.SC || {};
     floorAt: (x, y) => floorAt(+x, +y), portals: PORTALS.map((p) => ({ id: p.id, a: p.a.slice(), b: p.b.slice() })),
     portalAt: (i, j) => PORTALS.some((p) => (p.a[0] === i && p.a[1] === j) || (p.b[0] === i && p.b[1] === j)),
     attic: { x0: AX0, y0: AY0, x1: AX1, y1: AY1 },
+    // bed decorating: ids for state.bedDecor (bed id -> { blanket, poster }), and a flat poster image for menus
+    decor: { blankets: BLANKETS.map(([id, name, color]) => ({ id, name, color })), posters: POSTERS.map(([id, name]) => ({ id, name })) },
+    posterCanvas: (id, scale) => posterCanvas(String(id), scale),
     zoneAt: (x, y) => ZONES[zoneIdx(x, y)],
     drawFloor, drawables, drawLighting,
     bg: BGC,

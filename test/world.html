@@ -116,6 +116,10 @@
     chars.push({ d: s.i + s.j + 1, layer: 1, draw: (c) => SC.chars.drawCharacter(c, L, p[0], p[1], { pose: 'sit', dir: SC.FACE[s.facing], seatZ: s.seatZ, t: 1.3, holding: null }) });
   }
   for (const k of [0, 6, 10]) state.sleepers.set(Wd.beds[k].id, { look: look() });
+  // decorated beds (round 5): one of each poster, a few blankets
+  state.bedDecor = new Map([['bed-2', { blanket: 'teal', poster: 'sky' }], ['bed-3', { blanket: 'rose', poster: 'cat' }], ['bed-5', { blanket: 'honey', poster: 'cheer' }],
+    ['bed-7', { blanket: 'lilac', poster: 'peaks' }], ['bed-8', { blanket: 'sage', poster: 'plant' }], ['bed-10', { blanket: 'night', poster: 'planet' }],
+    ['bed-11', { blanket: 'sky', poster: 'wave' }], ['bed-13', { blanket: 'tomato', poster: 'coffee' }], [Wd.beds[0].id, { blanket: 'night', poster: 'none' }]]);
   state.games.set('table-1', { kind: 'chess' }); state.games.set('table-4', { kind: 'checkers' });
   const standers = [[16.5, 1.5, 0, 'cup'], [19.5, 3.5, 4], [20.5, 4.2, 5], [15.5, 8.5, 1], [23.5, 2.5, 7], [5.5, 2.5, 0], [1.5, 8.5, 6], [8.5, 7.5, 2],
     [32.5, 10.5, 0], [30.5, 2.5, 3], [20.5, 15.5, 1], [8.5, 16.5, 6], [33.5, 15.5, 2], [15.5, 27.5, 4], [14.5, 22.5, 0], [5.5, 24.5, 7], [9.5, 20.5, 1],
