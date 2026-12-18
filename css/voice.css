@@ -60,5 +60,8 @@
  .vc-cc input[type=range]{height:36px}
  .vc-cc button{min-height:40px}
 }
-@media (max-width:420px){ #vcBtn{padding:8px 7px} .vcx{padding:0 5px;min-width:26px} }
+@media (max-width:420px){ #vcBtn{padding:8px 7px;min-width:36px} .vcx{padding:0 5px;min-width:26px} }
+@media (max-width:374px){ #vcBtn{padding:8px 6px;min-width:32px} .vcx{padding:0 4px;min-width:22px} }
+/* small phones: the cafe's name makes way for the mic so the top bar stays on one row */
+@media (max-width:459px){ .top:has(#vcBox) .brand h1{display:none} .top:has(#vcBox) .brand{min-width:28px;justify-content:center} }
 @media (prefers-reduced-motion:reduce){ #vcBtn.joining .mi{animation:none} }

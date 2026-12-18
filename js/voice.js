@@ -593,7 +593,8 @@ window.SC = window.SC || {};
     else if (V.st === 'joining') { text = 'Joining\u2026'; cls = 'joining'; label = 'Joining voice chat'; title = 'Joining voice chat\u2026'; }
     else if (V.st === 'on') {
       if (V.paused === 'focus') { icon = 'mi-focus'; text = 'Focus'; cls = 'dnd'; label = 'Voice paused by Focus mode'; title = 'Focus mode: your mic is off and voices are silent. Switch to Chill to talk.'; }
-      else if (V.paused) { icon = 'mi-micoff'; text = 'Asleep'; cls = 'dnd'; label = 'Voice paused while you sleep'; title = 'Voice chat is paused while you sleep.'; }
+      else if (V.paused === 'sleep') { icon = 'mi-micoff'; text = 'Asleep'; cls = 'dnd'; label = 'Voice paused while you sleep'; title = 'Voice chat is paused while you sleep.'; }
+      else if (V.paused) { icon = 'mi-micoff'; text = 'Paused'; cls = 'dnd'; label = 'Voice paused until you are in the cafe'; title = 'Voice chat starts once you are in the cafe.'; }
       else if (V.listen) { icon = 'mi-micoff'; text = 'Listening'; cls = 'muted'; label = 'Listening only. Click to try your microphone'; title = 'You can hear people near you but you have no microphone. Click to try again.'; }
       else if (V.muted && !V.ptt) { icon = 'mi-micoff'; text = 'Muted'; cls = 'muted'; label = 'Unmute your mic'; title = 'Your mic is muted. Click or press M to unmute, or hold V to talk.'; }
       else { text = V.ptt ? 'Talking' : 'Mic on'; cls = 'live'; label = 'Mute your mic'; title = 'Your mic is on: people near you can hear you. Click or press M to mute.'; }
