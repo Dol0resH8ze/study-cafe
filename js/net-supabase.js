@@ -28,7 +28,9 @@
 
   // One shared Supabase client for the whole page: the room below, accounts (SC.cloud / SC.store) and voice chat.
   let clientP = null;
-  const getClient = () => clientP || (clientP = loadLib().then((lib) => lib.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { realtime: { params: { eventsPerSecond: 20 } } })));
+  // (a failed load is not remembered, so saving can pick up again once the connection is back)
+  const getClient = () => clientP || (clientP = loadLib().then((lib) => lib.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { realtime: { params: { eventsPerSecond: 20 } } }))
+    .catch((e) => { clientP = null; throw e; }));
   window.SC = window.SC || {};
   window.SC.net = { room: roomName, id: myId, config: cfg, client: getClient };
 
