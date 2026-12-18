@@ -120,12 +120,12 @@
           btn.click(); T.render();                         // leave it open for the screenshot
         } else {
           SC.ambience.start();                             // as after a click: the audio graph exists
-          try { SC.world.season = 'winter'; } catch (e) { /* */ }
+          if (SC.world && SC.world.setSeason) SC.world.setSeason('winter'); else try { SC.world.season = 'winter'; } catch (e) { /* */ }
           document.dispatchEvent(new CustomEvent('cafe:season', { detail: { season: 'winter' } }));
           const nm = () => p.querySelector('.snd-name').textContent;
           log('winter', SC.ambience.season, nm(), JSON.stringify(SC.ambience.state()));
           expect(SC.ambience.season === 'winter' && nm() === 'Winter wind' && SC.ambience.state().wind, 'no winter wind');
-          try { SC.world.season = 'none'; } catch (e) { /* */ }
+          if (SC.world && SC.world.setSeason) SC.world.setSeason('none'); else try { SC.world.season = 'none'; } catch (e) { /* */ }
           document.dispatchEvent(new CustomEvent('cafe:season', { detail: { season: 'none' } }));
           log('none', SC.ambience.season, nm());
           expect(SC.ambience.season === 'none' && nm() === 'Rain', 'rain did not come back');
