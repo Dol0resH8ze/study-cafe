@@ -181,7 +181,7 @@ window.SC = window.SC || {};
   const DUR = 4 * 60 * 1000, SLOT = 30 * 60 * 1000, COOL = 12;
   const FUSE = { i: 11, j: 23, x: 11.7, u0: 0.16, u1: 0.62, z0: 27, z1: 50, lu: 0.8, lz: 38 };   // lobby west wall, by the night alarm
   const FUSE_ITEM = { id: 'fusebox', kind: 'fusebox', label: 'Fuse box', i: 11, j: 23, approach: [12, 23] };
-  const pc = { start: 0, fix: 0, was: false, cutAt: -99, endAt: -99, by: '', fixBy: '', thunderAt: 0, flashAt: -99, flipAt: -99, lever: 1, candles: null, show: 1 };
+  const pc = { start: 0, fix: 0, was: false, lastT: -99, mine: false, cutAt: -99, endAt: -99, by: '', fixBy: '', thunderAt: 0, flashAt: -99, flipAt: -99, lever: 1, candles: null, show: 1 };
   // tests run the cafe from test/*.html: keep the scheduled cuts out of other scenarios' screenshots
   const schedOn = () => !(typeof location !== 'undefined' && /\/test\/[^/]*\.html$/.test(location.pathname || '') && !/^#funpower/.test(location.hash || ''));
   function hash32(n) { let x = (n ^ 0x5bd1e995) >>> 0; x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d) >>> 0; x = Math.imul(x ^ (x >>> 12), 0x297a2d39) >>> 0; return (x ^ (x >>> 15)) >>> 0; }
@@ -233,8 +233,9 @@ window.SC = window.SC || {};
   }
   function tickPower() {
     const now = Date.now(), out = powerOut(now), t = nowClock(), a = A();
-    if (out !== pc.was) {
-      pc.was = out;
+    // the lights change at most once every few seconds, whatever classmates send (no strobing)
+    if (out !== pc.was && (pc.mine || t - pc.lastT >= 6 || t < pc.lastT)) {
+      pc.was = out; pc.lastT = t; pc.mine = false;
       if (out) {
         pc.cutAt = t; pc.thunderAt = t + 2.5 + Math.random() * 2; pc.flipAt = t;
         sfx('powerdown', 0.8, -0.2);
@@ -259,7 +260,7 @@ window.SC = window.SC || {};
   function flipLever() {
     const a = A(), t = nowClock();
     if (t - pc.flipAt < COOL && pc.flipAt > 0) { if (a) a.toast('The lever is still warm. Give it a few seconds.'); return; }
-    pc.flipAt = t;
+    pc.flipAt = t; pc.mine = true;
     if (powerOut()) { pc.fixBy = 'you'; setOut(false); } else setOut(true, 'you');
   }
 
@@ -374,8 +375,8 @@ window.SC = window.SC || {};
     for (const [a0, a1] of MOON.n) quad(b, [F_(a0 + 0.2, 0.3, 0), F_(a1 + 0.2, 0.3, 0), F_(a1 + 1.3, 3.1, 0), F_(a0 + 1.3, 3.1, 0)]);
     for (const [b0, b1] of MOON.w) quad(b, [F_(0.3, b0 + 0.2, 0), F_(0.3, b1 + 0.2, 0), F_(3.1, b1 + 1.3, 0), F_(3.1, b0 + 1.3, 0)]);
   }
-  Object.defineProperty(SC.fun, 'powerOut', { get: () => powerOut(), enumerable: true, configurable: true });
-  SC.fun.power = { cut: () => setOut(true, ''), fix: () => setOut(false), flip: flipLever, state: () => ({ out: powerOut(), start: startOf(Date.now()), fix: pc.fix, sched: schedAt(Date.now()), dark: darkness(), lever: pc.lever, candles: candleSpots().length }), schedAt, fuseBox, item: FUSE_ITEM, _pc: pc };
+  Object.defineProperty(SC.fun, 'powerOut', { get: () => pc.was, enumerable: true, configurable: true });   // what everyone sees
+  SC.fun.power = { cut: () => { pc.mine = true; setOut(true, ''); }, fix: () => { pc.mine = true; setOut(false); }, flip: flipLever, state: () => ({ out: powerOut(), start: startOf(Date.now()), fix: pc.fix, sched: schedAt(Date.now()), dark: darkness(), lever: pc.lever, candles: candleSpots().length }), schedAt, fuseBox, item: FUSE_ITEM, _pc: pc };
   /* ---- arcade cabinet screens: little attract loops for the new games (world.js knows the first three), and
      dark screens while the power is out. The screen sits on the cabinet's front face, like world.js screenArt. */
   const NEW_ART = { stack: 1, drip: 1, hop: 1 };

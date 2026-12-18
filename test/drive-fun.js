@@ -162,7 +162,9 @@
           expect(SC.fun.powerOut && T.presence().cafe.pc === t0, 'peer pc ignored');
           T.peer('peer-bad', pres({ n: 'Bad', x: 15.5, y: 6.5, pc: Date.now() + 3600e3, pf: 'x' })); T.skip(0.5);
           expect(st().start === t0, 'a far-future pc was accepted');
-          T.peer('peer-pc', pres({ n: 'Mira', x: 14.5, y: 6.5, pf: Date.now() })); T.skip(1.5);
+          T.peer('peer-pc', pres({ n: 'Mira', x: 14.5, y: 6.5, pf: Date.now() })); T.skip(1);
+          log('lights wait a moment (no strobing)', SC.fun.powerOut); expect(SC.fun.powerOut, 'flipped back too fast');
+          T.skip(6);
           log('peer fix', SC.fun.powerOut, 'dark', st().dark, 'toast', (document.getElementById('toast') || {}).textContent || '');
           expect(!SC.fun.powerOut && st().dark === 0, 'peer pf ignored');
         }
@@ -178,8 +180,8 @@
           expect(!SC.fun.powerOut && T.presence().cafe.pf > 0 && T.presence().cafe.pc == null, 'fix not shared');
           T.skip(1.5); expect(st().dark === 0 && st().lever > 0.95, 'still dark after the fix');
           // left alone, the power comes back by itself after about four minutes
-          P.cut(); T.skip(1); expect(SC.fun.powerOut, 'second cut');
-          skew += 4 * 60 * 1000 + 2000; T.skip(0.1);
+          P.cut(); T.skip(6); expect(SC.fun.powerOut, 'second cut');
+          skew += 4 * 60 * 1000 + 2000; T.skip(0.3);
           log('auto back', SC.fun.powerOut, 'dark during flicker', st().dark.toFixed(2));
           T.skip(1.5); log('after flicker', st().dark);
           expect(!SC.fun.powerOut && st().dark === 0, 'power did not come back by itself');

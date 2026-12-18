@@ -845,7 +845,7 @@ window.SC = window.SC || {};
       if (state === 'pause') { txt(c, 'PAUSED', GW / 2, 60, '#ffd9a0', 2, 'c', '#3b2417'); txt(c, 'P OR SPACE TO GO ON', GW / 2, 82, '#f6ead8', 1, 'c'); return; }
       const blink = Math.floor(stT * 2) % 2 === 0;
       if (boardOn()) {                                      // compact: the board fills the middle
-        c.fillStyle = 'rgba(20,12,8,.8)'; c.fillRect(0, 0, GW, 31); c.fillRect(0, 125, GW, GH - 125);
+        c.fillStyle = 'rgba(20,12,8,.92)'; c.fillRect(0, 0, GW, 31); c.fillRect(0, 125, GW, GH - 125);
         if (state === 'title') {
           txt(c, GAMES[gid].name, GW / 2, 6, '#ffd9a0', 2, 'c', '#7a3b2e');
           txt(c, 'YOUR BEST ' + pad(best, 5), GW / 2, 22, '#efd2a2', 1, 'c');
