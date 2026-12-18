@@ -455,10 +455,12 @@ window.SC = window.SC || {};
     const FLAV = [['#e8c27a', '#b98c4c'], ['#7a4a2e', '#4e2c18'], ['#e89aa6', '#b86a78'], ['#a8c47a', '#76924e'], ['#d69a4a', '#9e6a2a']];
     let cake, cur, bits, score, over, t, deadT, camY, streak, msg, msgT, f0;
     const yOf = (n) => BASE - (n + 1) * LH;               // top of layer n (layer 0 sits on the stand)
-    const speed = () => Math.min(150, 46 + (cake.length - 1) * 4.5);
+    const speed = () => Math.min(150, 52 + (cake.length - 1) * 4.5);
+    // a layer slides between half off the left edge and half off the right one, so a careless drop can miss
+    const lo = (w) => 2 - Math.round(w / 2), hi = (w) => GW - 2 - Math.round(w / 2);
     function newLayer() {
       const n = cake.length, top = cake[n - 1], fromLeft = n % 2 === 1;
-      cur = { x: fromLeft ? 2 : GW - 2 - top.w, w: top.w, dir: fromLeft ? 1 : -1, f: (f0 + n) % FLAV.length };
+      cur = { x: fromLeft ? lo(top.w) : hi(top.w), w: top.w, dir: fromLeft ? 1 : -1, f: (f0 + n) % FLAV.length };
     }
     function startGame() {
       f0 = Math.floor(Math.random() * FLAV.length);
@@ -489,7 +491,7 @@ window.SC = window.SC || {};
       const tgt = Math.max(0, 48 - yOf(cake.length)); camY += (tgt - camY) * Math.min(1, dt * 5);
       if (!cur) return;
       cur.x += cur.dir * speed() * dt;
-      if (cur.x < 2) { cur.x = 2; cur.dir = 1; } else if (cur.x + cur.w > GW - 2) { cur.x = GW - 2 - cur.w; cur.dir = -1; }
+      if (cur.x < lo(cur.w)) { cur.x = lo(cur.w); cur.dir = 1; } else if (cur.x > hi(cur.w)) { cur.x = hi(cur.w); cur.dir = -1; }
       if (inp.action) drop();
     }
     function layer(c, x, y, w, f) {
@@ -610,20 +612,24 @@ window.SC = window.SC || {};
      ===================================================================================== */
   function MarshmallowHop() {
     const G = 330, JUMP = -168, SUPER = -265, Y0 = 118;     // one bounce rises about 42 px; gaps stay under 36
-    let p, plats, cubes, camY, climb, bonus, over, t, deadT, nextY, squash;
+    let p, plats, cubes, camY, climb, bonus, over, t, deadT, nextY, squash, lastC, lastG;
     function addPlat(y) {
       const h = Y0 - y, w = Math.max(14, 22 - Math.floor(h / 500) * 2);
       const move = h > 260 && Math.random() < Math.min(0.45, h / 2400);
-      const x = 4 + Math.random() * (GW - 8 - w);
+      const reach = 40 + (36 - lastG) * 1.2;              // sideways reach of one bounce for this gap
+      const c0 = 4 + w / 2, c1 = GW - 4 - w / 2;
+      let c = lastC + (Math.random() * 2 - 1) * reach;
+      if (c < c0) c = Math.min(c1, 2 * c0 - c); else if (c > c1) c = Math.max(c0, 2 * c1 - c);   // bounce off the sides
+      const x = c - w / 2; lastC = c;
       plats.push({ x, y, w, kind: move ? 'move' : 'saucer', vx: move ? (Math.random() < 0.5 ? -1 : 1) * (18 + Math.min(36, h / 70)) : 0, spoon: h > 120 && Math.random() < 0.06 });
       if (h > 420 && Math.random() < 0.3) { const bx = (x + 50 + Math.random() * 60) % (GW - 26) + 4; plats.push({ x: bx, y: y - 10, w: 18, kind: 'biscuit', vx: 0 }); }
       if (Math.random() < 0.2) cubes.push({ x: x + w / 2, y: y - 16 });
     }
     function gap() { const h = Y0 - nextY, lo = 14 + Math.min(14, h / 120), hi = Math.min(36, lo + 8 + Math.min(8, h / 200)); return lo + Math.random() * (hi - lo); }
-    function fill() { while (nextY > camY - 30) { addPlat(nextY); nextY -= gap(); } }
+    function fill() { while (nextY > camY - 30) { addPlat(nextY); lastG = gap(); nextY -= lastG; } }
     function startGame() {
       p = { x: GW / 2, y: Y0, vx: 0, vy: JUMP }; plats = [{ x: GW / 2 - 20, y: Y0, w: 40, kind: 'saucer', vx: 0 }]; cubes = [];
-      camY = 0; climb = 0; bonus = 0; over = false; t = 0; deadT = 0; squash = 0; nextY = Y0 - 22; fill();
+      camY = 0; climb = 0; bonus = 0; over = false; t = 0; deadT = 0; squash = 0; nextY = Y0 - 22; lastC = GW / 2; lastG = 22; fill();
     }
     function update(dt, inp) {
       t += dt; if (squash > 0) squash -= dt;
@@ -685,10 +691,20 @@ window.SC = window.SC || {};
   /* =====================================================================================
      Cabinet overlay shell
      ===================================================================================== */
-  let ov = null, cv = null, cx = null, titleEl = null, helpEl = null, padEl = null, game = null, gid = null, opts = {};
+  let ov = null, cv = null, cx = null, titleEl = null, helpEl = null, padEl = null, boardEl = null, game = null, gid = null, opts = {};
   let state = 'title', stT = 0, best = 0, newBest = false, raf = 0, lastTs = 0, lastScore = 0;
   const held = new Set(); let want = null, action = false, pointerX = null;
   const KEYDIR = { arrowup: 'u', w: 'u', arrowdown: 'd', s: 'd', arrowleft: 'l', a: 'l', arrowright: 'r', d: 'r' };
+  const meta = () => (gid && GAMES[gid]) || {};
+  // listeners hear { type: 'open' | 'start' | 'over' | 'close', id, machine, best, score?, newBest? }
+  const subs = new Set();
+  function on(fn) { if (typeof fn === 'function') subs.add(fn); return () => subs.delete(fn); }
+  function emit(type, extra) {
+    const ev = Object.assign({ type, id: gid, machine: String(opts.machine || ''), best }, extra || {});
+    for (const fn of [...subs]) { try { fn(ev); } catch (e) { try { console.error('[arcade] ' + type + ' listener: ' + (e && e.stack || e)); } catch (_) { /* */ } } }
+  }
+  // the high score board (filled by fun.js) lies over the middle of the screen on the title and game over screens
+  const boardOn = () => !!(boardEl && !boardEl.hidden && boardEl.firstChild);
 
   function el(tag, cls, txt_) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt_) e.textContent = txt_; return e; }
   function build() {
@@ -699,10 +715,12 @@ window.SC = window.SC || {};
     titleEl = el('h2', '', 'Arcade'); titleEl.id = 'arcTitle'; ov.setAttribute('aria-labelledby', 'arcTitle');
     const x = el('button', 'arc-x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Leave the arcade machine'); x.onclick = () => close();
     marq.append(titleEl, x);
-    const scr = el('div', 'arc-screen');
+    const scr = el('div', 'arc-screen'), box = el('div', 'arc-box');
     cv = el('canvas'); cv.width = GW; cv.height = GH; cv.setAttribute('aria-label', 'Arcade screen'); cv.tabIndex = 0;
     cx = cv.getContext('2d'); cx.imageSmoothingEnabled = false;
-    scr.append(cv);
+    boardEl = el('div', 'arc-board'); boardEl.hidden = true; boardEl.setAttribute('aria-live', 'polite');
+    box.style.position = 'relative'; boardEl.style.pointerEvents = 'none';
+    box.append(cv, boardEl); scr.append(box);
     helpEl = el('p', 'arc-help');
     padEl = el('div', 'arc-pad');
     const mk = (lbl, aria, dir, cls) => {
@@ -719,9 +737,12 @@ window.SC = window.SC || {};
     cab.append(marq, scr, padEl, helpEl);
     ov.append(cab);
     document.body.append(ov);
-    cv.addEventListener('pointerdown', (ev) => { ev.preventDefault(); pointerX = toGameX(ev.clientX); if (state !== 'play' || gid === 'bricks') action = true; });
-    cv.addEventListener('pointermove', (ev) => { if (gid === 'bricks' && (ev.pointerType === 'mouse' || ev.buttons)) pointerX = toGameX(ev.clientX); });
-    cv.addEventListener('pointerleave', () => { if (gid === 'bricks') pointerX = null; });
+    // pointer games steer with a drag (or by hovering a mouse); tap games use a tap on the screen as the action
+    cv.addEventListener('pointerdown', (ev) => { ev.preventDefault(); const m = meta(); if (m.pointer) pointerX = toGameX(ev.clientX); if (state !== 'play' || m.tap) action = true; });
+    cv.addEventListener('pointermove', (ev) => { if (meta().pointer && (ev.pointerType === 'mouse' || ev.buttons)) pointerX = toGameX(ev.clientX); });
+    const lift = (ev) => { if (ev.pointerType !== 'mouse') pointerX = null; };
+    cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
+    cv.addEventListener('pointerleave', () => { pointerX = null; });
     ov.addEventListener('pointerdown', (ev) => { if (ev.target === ov) close(); });
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('keyup', (ev) => { if (!isOpen()) return; const d = KEYDIR[(ev.key || '').toLowerCase()]; if (d) held.delete(d); }, true);
@@ -748,6 +769,10 @@ window.SC = window.SC || {};
     let k = Math.min((vw - 56) / GW, room / GH);
     k = k >= 2 ? Math.min(5, Math.floor(k)) : Math.max(1, k);
     cv.style.width = GW * k + 'px'; cv.style.height = GH * k + 'px';
+    // the board covers canvas rows 31..125 and columns 6..162 (see drawShell)
+    const bs = boardEl.style;
+    bs.position = 'absolute'; bs.left = bs.right = (6 / GW * 100).toFixed(2) + '%'; bs.top = (31 / GH * 100).toFixed(2) + '%'; bs.bottom = (19 / GH * 100).toFixed(2) + '%';
+    bs.fontSize = Math.max(8, Math.min(24, 5.4 * k)).toFixed(1) + 'px';
   }
   function loadBest() { const b = LS.get(); return Math.max(0, Math.floor(+b[gid] || 0)); }
   function open(id, o) {
@@ -755,19 +780,23 @@ window.SC = window.SC || {};
     build();
     gid = id; opts = o || {}; game = MAKERS[id]();
     titleEl.textContent = GAMES[id].name; helpEl.textContent = GAMES[id].help + ' Esc leaves.';
-    padEl.classList.toggle('h', id === 'bricks');
+    padEl.classList.toggle('h', GAMES[id].pad === 'lr'); padEl.classList.toggle('g', GAMES[id].pad === 'go');
+    boardEl.hidden = true; boardEl.textContent = '';
     best = loadBest(); newBest = false; state = 'title'; stT = 0; lastScore = 0;
     held.clear(); want = null; action = false; pointerX = null;
     game.attract();
     ov.hidden = false; fit();
     setTimeout(() => { try { cv.focus({ preventScroll: true }); } catch (e) { /* */ } }, 0);
     lastTs = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
+    emit('open');
     return true;
   }
   function close() {
     if (!isOpen()) return;
     ov.hidden = true; cancelAnimationFrame(raf); raf = 0;
     const sc = state === 'play' || state === 'pause' || state === 'over' ? (game ? game.score : 0) : lastScore;
+    emit('close', { score: sc });
+    boardEl.hidden = true; boardEl.textContent = '';
     const cb = opts.onClose; opts = {};
     const id = gid; gid = null; game = null;
     if (typeof cb === 'function') { try { cb(sc, best, id); } catch (e) { /* */ } }
@@ -782,9 +811,10 @@ window.SC = window.SC || {};
     if (!game) return;
     stT += dt;
     const inp = inputFrame();
-    if (state === 'title') { if (inp.action || (inp.want && gid !== 'bricks')) { game.start(); state = 'play'; stT = 0; if (inp.want) game.update(0, { want: inp.want }); } return; }
+    const begin = () => { game.start(); state = 'play'; stT = 0; newBest = false; emit('start'); };
+    if (state === 'title') { if (inp.action || (inp.want && meta().pad === 'dpad')) { begin(); if (inp.want) game.update(0, { want: inp.want }); } return; }
     if (state === 'pause') { if (inp.action) state = 'play'; return; }
-    if (state === 'over') { if (inp.action && stT > 0.6) { game.start(); state = 'play'; stT = 0; newBest = false; } return; }
+    if (state === 'over') { if (inp.action && stT > 0.6) begin(); return; }
     game.update(dt, inp);
     if (game.over) {
       state = 'over'; stT = 0; lastScore = game.score;
@@ -793,6 +823,7 @@ window.SC = window.SC || {};
         const all = LS.get(); all[gid] = best; LS.set(all);
         if (typeof opts.onBest === 'function') { try { opts.onBest(best, gid); } catch (e) { /* */ } }
       }
+      emit('over', { score: lastScore, newBest });
     }
   }
   function drawShell() {
@@ -802,6 +833,20 @@ window.SC = window.SC || {};
     if (state === 'title' || state === 'over' || state === 'pause') {
       c.fillStyle = 'rgba(20,12,8,.72)'; c.fillRect(0, 0, GW, GH);
       if (state === 'pause') { txt(c, 'PAUSED', GW / 2, 60, '#ffd9a0', 2, 'c', '#3b2417'); txt(c, 'P OR SPACE TO GO ON', GW / 2, 82, '#f6ead8', 1, 'c'); return; }
+      const blink = Math.floor(stT * 2) % 2 === 0;
+      if (boardOn()) {                                      // compact: the board fills the middle
+        c.fillStyle = 'rgba(20,12,8,.8)'; c.fillRect(0, 0, GW, 31); c.fillRect(0, 125, GW, GH - 125);
+        if (state === 'title') {
+          txt(c, GAMES[gid].name, GW / 2, 6, '#ffd9a0', 2, 'c', '#7a3b2e');
+          txt(c, 'YOUR BEST ' + pad(best, 5), GW / 2, 22, '#efd2a2', 1, 'c');
+          if (blink) txt(c, 'PRESS SPACE OR TAP', GW / 2, 132, '#f6ead8', 1, 'c');
+        } else {
+          txt(c, 'GAME OVER', GW / 2, 6, '#e8643c', 2, 'c', '#3b1f12');
+          txt(c, 'SCORE ' + pad(lastScore, 5) + (newBest ? '  NEW BEST!' : '  BEST ' + pad(best, 5)), GW / 2, 22, newBest ? '#8fbf98' : '#f6ead8', 1, 'c');
+          if (stT > 0.6 && blink) txt(c, 'SPACE TO PLAY AGAIN', GW / 2, 132, '#ffd9a0', 1, 'c');
+        }
+        return;
+      }
       if (state === 'title') {
         txt(c, GAMES[gid].name, GW / 2, 40, '#ffd9a0', 2, 'c', '#7a3b2e');
         txt(c, 'BEST ' + pad(best, 5), GW / 2, 66, '#efd2a2', 1, 'c');
@@ -823,7 +868,8 @@ window.SC = window.SC || {};
   }
 
   SC.arcade = {
-    GAMES, open, close, isOpen,
+    GAMES, open, close, isOpen, on,
+    get board() { build(); return boardEl; },
     current: () => (isOpen() ? { id: gid, name: GAMES[gid].name, state, score: game ? game.score : 0, best } : null),
     _test: {
       step(dt, n) { n = n || 1; for (let k = 0; k < n; k++) { step(dt || 1 / 60); } if (game) drawShell(); },

@@ -1,1 +1,23 @@
 /* Study Cafe: fun styles (owner: FUN agent). */
+
+/* ---- arcade: the machine's high score board, laid over the screen (placed by js/arcade.js) ---- */
+.arc-board{display:flex;flex-direction:column;gap:.2em;padding:.4em .7em;background:rgba(14,9,7,.86);border:2px solid #7a4a2b;
+  border-radius:6px;box-shadow:0 0 0 2px #2a1810,inset 0 0 14px rgba(0,0,0,.6);font-family:var(--px);color:#f6ead8;line-height:1.22;overflow:hidden}
+.arc-board[hidden]{display:none}
+.arcb-h{color:#ffd9a0;text-align:center;letter-spacing:.04em;text-shadow:0 0 6px rgba(232,100,60,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.arcb-l{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.arcb-l li{display:grid;grid-template-columns:1.6em minmax(0,1fr) auto;gap:.5em;align-items:baseline;white-space:nowrap;padding:0 .25em;border-radius:3px}
+.arcb-l .r{color:#9a8270;text-align:right}
+.arcb-l .n{overflow:hidden;text-overflow:ellipsis}
+.arcb-l .s{color:#efd2a2;font-variant-numeric:tabular-nums}
+.arcb-l li.gold .r,.arcb-l li.gold .s{color:#ffd27a}
+.arcb-l li.mine .n{color:#a8d8b0}
+.arcb-l li.new{background:rgba(232,100,60,.32);animation:arcbNew 1s steps(2,jump-none) infinite}
+.arcb-l li.new .n,.arcb-l li.new .s{color:#fff4e0}
+.arcb-e{color:#b39a86;text-align:center;padding:1.2em 0;white-space:normal}
+.arcb-note{margin-top:auto;color:#e2cdb2;text-align:center;font-size:.82em;white-space:normal}
+@keyframes arcbNew{50%{background:rgba(232,100,60,.08)}}
+@media (prefers-reduced-motion:reduce){.arcb-l li.new{animation:none}}
+/* one-button games (Layer Cake) only need the big GO button */
+.arc-pad.g{justify-content:center}
+.arc-pad.g .arc-dpad{display:none}

@@ -70,7 +70,7 @@ window.SC = window.SC || {};
   const slotFor = (id) => { const m = MENU_BY_ID.get(id); return m && !m.food ? 'hold' : 'snack'; };
   const portions = (id) => (isDrink(id) ? (MENU_BY_ID.has(id) ? 5 : 4) : (MENU_BY_ID.has(id) ? 4 : 3));
   const aOrAn = (w) => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
-  const ARC_NAME = { maze: 'Bean Maze', snake: 'Latte Line', bricks: 'Saucer Smash' };
+  const ARC_NAME = (() => { const o = Object.create(null), G = SC.arcade && SC.arcade.GAMES; if (G) for (const k of Object.keys(G)) o[k] = String(G[k].name); return Object.keys(o).length ? o : Object.assign(o, { maze: 'Bean Maze', snake: 'Latte Line', bricks: 'Saucer Smash' }); })();
   const NOTICES = ['Stats study group, Thursday 6pm in the library.', 'Lost: a green scarf, probably near the sofas.', 'Chess club meets in the table games room every Friday.',
     'Quiet hours in the library: all day, every day.', 'Free cookie with every 10 focus hours (just kidding, ask Rosa).', 'Garden tables are open for studying until sunset.'];
   const BOT_LINES = ['anyone else on the stats problem set?', 'this playlist is so good', 'question 4 is brutal', 'pomodoro break in 5',
@@ -1557,6 +1557,7 @@ window.SC = window.SC || {};
     if (!SC.arcade || typeof SC.arcade.open !== 'function') { toast(interLine(it)); return; }
     closeMenu(); closeDm(); closeCard(); keys.clear();
     const ok = tryf('arcade.open', () => SC.arcade.open(id, {
+      machine: 'cab-' + it.i + '-' + it.j,     // each cabinet keeps its own high score board
       onClose: () => { if (me) me.arcade = null; pushPresence(true); renderWho(true); hudStatus(); },
       onBest: (best) => toast('New best on ' + ARC_NAME[id] + ': ' + best + ' points!', 'rank'),
     }), false);

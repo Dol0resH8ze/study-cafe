@@ -162,13 +162,13 @@ window.SC = window.SC || {};
   inter('gameshelf', 'Board games', 1, 19, [1, 20]);
 
   /* ===== GAMING ROOM  i 19..30, j 19..28  (seven playable cabinets, TV nook, claw, snack machine) */
-  const CAB = [['maze', 'Bean Maze'], ['snake', 'Latte Line'], ['bricks', 'Saucer Smash']];
+  const CAB = [['maze', 'Bean Maze'], ['snake', 'Latte Line'], ['bricks', 'Saucer Smash'], ['stack', 'Layer Cake'], ['drip', 'Drip Drop'], ['hop', 'Marshmallow Hop']];
   const cabinet = (i, j, g, f) => {
     put('arcade', i, j, { v: g, f: f || 'S' });
     inter('arcade', CAB[g][1], i, j, f === 'E' ? [i + 1, j] : [i, j + 1], { game: CAB[g][0] });
   };
-  [1, 0, 1, 2, 0].forEach((g, k) => cabinet(19 + k, 19, g));            // back wall row
-  cabinet(19, 21, 2, 'E'); cabinet(19, 22, 0, 'E');                       // west wall, screens facing the room
+  [1, 0, 4, 2, 3].forEach((g, k) => cabinet(19 + k, 19, g));            // back wall row
+  cabinet(19, 21, 5, 'E'); cabinet(19, 22, 0, 'E');                       // west wall, screens facing the room
   run('tvstand', 24, 19, 'x', 3, { f: 'S' }); inter('tv', 'Console TV', 25, 19, [25, 20]);
   seat('beanbag', 24, 22, 'N', { v: 0 }); seat('beanbag', 25, 22, 'N', { v: 1 }); seat('beanbag', 26, 22, 'N', { v: 2 });
   put('claw', 29, 19); inter('claw', 'Claw machine', 29, 19, [29, 20]);
