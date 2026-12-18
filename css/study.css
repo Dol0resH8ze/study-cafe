@@ -1,1 +1,48 @@
-/* Study Cafe: study styles (owner: STUDY agent). */
+/* Study Cafe: study styles (owner: STUDY agent). The "Study" tab: to-dos, today's goal, table timer. */
+#side .sec.study{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto}
+.st-blk h3{display:flex;align-items:baseline;gap:6px;margin:0 0 6px}
+.st-blk h3 small{margin-left:auto;text-align:right}
+.st-add{display:flex;gap:6px}
+.st-add input{min-height:38px;padding:7px 10px;font-size:15px}
+.st-add button{flex:none;min-height:38px;padding:7px 12px}
+.st-list{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:3px;max-height:164px;overflow:auto}
+.st-list li{display:flex;align-items:center;gap:8px;padding:3px 4px 3px 3px;border-radius:5px;background:rgba(0,0,0,.18)}
+.st-chk{flex:none;width:28px;height:28px;min-height:28px;padding:0;border-radius:4px;background:#1d1410 center/22px 22px no-repeat;box-shadow:inset 0 2px 0 rgba(0,0,0,.35);image-rendering:pixelated}
+.st-chk:hover{background-color:#2a1c15}
+.st-chk[aria-checked=true]{background-color:#fff8ec;background-image:var(--st-check);box-shadow:inset 0 -2px 0 rgba(0,0,0,.18)}
+.st-txt{flex:1;min-width:0;font:14px/1.3 var(--body);overflow-wrap:anywhere;cursor:pointer;color:var(--ink)}
+.st-list li.done .st-txt{color:var(--dim);text-decoration:line-through}
+.st-del{flex:none;width:28px;height:28px;min-height:28px;padding:0;background:transparent;border-color:transparent;box-shadow:none;color:var(--dim);font-size:18px}
+.st-del:hover{color:var(--ink);background:rgba(255,255,255,.06)}
+.st-clear{margin-top:6px;min-height:30px;padding:5px 10px;font-size:12.5px}
+.st-goals{display:flex;gap:4px}
+.st-goals button{flex:1;min-width:0;min-height:34px;padding:5px 0;font-size:13px}
+.st-goals button[aria-pressed=true]{background:var(--sage);color:#14231a}
+.st-bar{margin:8px 0 4px}
+.st-bar[hidden]{display:none}
+.study.st-won #stGoalBar{background:repeating-linear-gradient(90deg,var(--sage) 0 6px,#a7d3ae 6px 8px)}
+.st-note{margin:4px 0 0;font-size:12.5px;line-height:1.35;color:var(--mute)}
+.st-row{display:flex;gap:6px;margin-top:8px}
+.st-row button{flex:1;min-height:36px;padding:6px 8px;font-size:13.5px}
+.st-clock{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:6px;background:rgba(32,48,36,.95);box-shadow:inset 0 0 0 2px #3d5a45;color:#cfe6d3;font:500 13px/1 var(--px)}
+.st-clock b{font:600 24px/1 var(--px);color:#fff}
+.st-clock.brk{background:rgba(60,44,24,.95);box-shadow:inset 0 0 0 2px #6a4a26;color:#f1dcb8}
+.st-timer .st-bar i{background:repeating-linear-gradient(90deg,var(--tom) 0 6px,#f38a5c 6px 8px)}
+.st-timer .st-clock.brk + .st-bar i{background:repeating-linear-gradient(90deg,var(--sage) 0 6px,#a7d3ae 6px 8px)}
+body.st-tt #pomo{display:none}                 /* a table timer replaces your own 25/5 */
+
+/* desktop: People and Chat are always shown, so a small Rank | Study switch sits above the top card */
+@media (min-width:761px){
+ #side .tabs{display:flex;gap:4px;flex:none}
+ #side .tabs button[data-tab=people],#side .tabs button[data-tab=chat]{display:none}
+ #side .tabs button{flex:1;min-height:32px;padding:6px 10px;font-size:13px;color:var(--mute);background:rgba(46,31,24,.95)}
+ #side .tabs button[aria-selected=true],#side .tabs:not(:has(button[data-tab=study][aria-selected=true])) button[data-tab=rank]{color:var(--ink);box-shadow:inset 0 -3px 0 var(--tom)}
+ #side .sec.study{flex:0 0 auto;max-height:calc(100% - 352px)}
+ #side .sec.study:not(.on){display:none}
+ #side .sec.study.on ~ #rankCard{display:none}
+}
+@media (max-width:760px){
+ .st-chk,.st-del{width:36px;height:36px;min-height:36px}
+ .st-list{max-height:none}
+ .st-goals button,.st-row button{min-height:40px}
+}
