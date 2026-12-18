@@ -151,8 +151,11 @@
         $('winterBtn').click(); T.render();
         log('off', W.season, ev, 'stored', SC.store.get('studycafe.v5.season', null));
         expect(W.season === 'none' && ev[1] === 'none', 'winter off');
-        W.setSeason('winter');
-        T.walkTo(15, 29); waitFor(() => !me().path.length, 40); T.setZoom(2); T.skip(2);
+        let t0 = performance.now(); W.setSeason('winter'); T.render(); log('rebuild ms', Math.round(performance.now() - t0));
+        SC.store.setRaw('studycafe.v5.season', JSON.stringify('none')); log('synced off', W.season, ev.slice(-1));     // e.g. another device
+        SC.store.setRaw('studycafe.v5.season', JSON.stringify('winter')); log('synced on', W.season, ev.slice(-1));
+        expect(W.season === 'winter', 'store sync');
+        T.walkTo(21, 27); waitFor(() => !me().path.length, 40); T.setZoom(2); T.skip(2);
         log('at', me().x.toFixed(1), me().y.toFixed(1), 'open air', W.openAir(15, 33));
       } else if (h === 'studytree') {
         T.walkTo(14, 22); waitFor(() => !me().path.length, 40); T.setZoom(4); T.skip(1.5);

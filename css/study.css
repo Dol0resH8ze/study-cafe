@@ -46,3 +46,10 @@ body.st-tt #pomo{display:none}                 /* a table timer replaces your ow
  .st-list{max-height:none}
  .st-goals button,.st-row button{min-height:40px}
 }
+/* phones: the floating toolbar (zoom, reactions, winter, sound, and more) wraps onto a second row instead of
+   running under the zone hint; the reaction picker opens above both rows */
+@media (max-width:760px){
+ .zoom{flex-wrap:wrap-reverse;justify-content:flex-end;max-width:150px}
+ .reactpick{bottom:calc(min(42vh,360px) + 114px)}
+ body.sheet-min .reactpick{bottom:174px}
+}
