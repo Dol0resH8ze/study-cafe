@@ -4,9 +4,14 @@ window.SC = window.SC || {};
 (function (SC) {
   'use strict';
   const P = SC.px, Z = SC.Z, isoF = SC.isoF, iso = SC.iso;
-  const W = 40, H = 29;
-  const idx = (i, j) => j * W + i;
+  const W = 40, H = 29;                          // the building (ground floor)
+  // The attic (floor 1) is its own walled-off region of the tile grid, east of everything drawn downstairs; the grid
+  // is GW x GH. inb() still means "inside the building"; inA() is the attic; ing() is either.
+  const AX0 = 54, AY0 = 4, AW = 14, AD = 9, GW = AX0 + AW, GH = H;
+  const idx = (i, j) => j * GW + i;
   const inb = (i, j) => i >= 0 && j >= 0 && i < W && j < H;
+  const inA = (i, j) => i >= AX0 && j >= AY0 && i < AX0 + AW && j < AY0 + AD;
+  const ing = (i, j) => inb(i, j) || inA(i, j);
 
   /* ------------------------------------------------------------------ zones */
   const ZONES = [null,
@@ -21,8 +26,8 @@ window.SC = window.SC || {};
     { id: 'attic', name: 'The Attic', quiet: true }];
   ZONES.forEach((z) => z && Object.freeze(z));
   const ZC = 1, ZL = 2, ZA = 3, ZT = 4, ZD = 5, ZH = 6, ZB = 7, ZG = 8, ZW = 9;
-  const zone = new Uint8Array(W * H);
-  const kind = new Uint8Array(W * H);          // 0 floor, 1 wall, 2 furniture, 3 staff-only, 4 door
+  const zone = new Uint8Array(GW * GH);
+  const kind = new Uint8Array(GW * GH);          // 0 floor, 1 wall, 2 furniture, 3 staff-only, 4 door
   const K_FLOOR = 0, K_WALL = 1, K_BLOCK = 2, K_STAFF = 3, K_DOOR = 4;
   const fillZone = (z, i0, j0, i1, j1) => { for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) zone[idx(i, j)] = z; };
   fillZone(ZL, 0, 0, 9, 12); fillZone(ZC, 11, 0, 26, 12); fillZone(ZD, 28, 0, 39, 12);
@@ -41,7 +46,7 @@ window.SC = window.SC || {};
   const ENTRANCE = [14, 16];                     // gap in the south outer wall (x range)
 
   /* ------------------------------------------------------------------ placement */
-  const OB = [], occ = new Array(W * H).fill(null);
+  const OB = [], occ = new Array(GW * GH).fill(null);
   function put(t, i, j, o) {
     const ob = Object.assign({ t, i, j, w: 1, h: 1, v: 0, f: 'S' }, o || {});
     OB.push(ob);
@@ -104,7 +109,8 @@ window.SC = window.SC || {};
 
   /* ===== LIBRARY  i 0..9, j 0..12  (cosier: two reading tables, four desks, a window nook) */
   for (const i of [0, 1, 2, 7]) put('shelf', i, 0, { f: 'S', v: i, ladder: i === 1 });
-  for (const j of [1, 2, 3, 10, 11, 12]) put('shelf', 0, j, { f: 'E', v: 50 + j });
+  for (const j of [1, 2, 10, 11, 12]) put('shelf', 0, j, { f: 'E', v: 50 + j });
+  put('secret', 0, 3, { f: 'E', v: 53, free: true });       // the bookcase with one book sticking out (stairs to the attic)
   put('plantTall', 3, 0, { v: 2 }); put('plantTall', 6, 0, { v: 0 }); put('plant', 4, 0, { v: 1 }); put('plant', 5, 0, { v: 3 });
   seat('armchair', 4, 1, 'S', { v: 4 }); seat('armchair', 5, 1, 'S', { v: 4 });
   for (const x0 of [2, 6]) for (let k = 0; k < 3; k++) {
@@ -192,14 +198,38 @@ window.SC = window.SC || {};
   put('wboardw', 8, 0, { w: 2, f: 'S' });
   inter('whiteboard', 'Whiteboard', 8, 0, [8, 1]); inter('whiteboard', 'Whiteboard', 9, 0, [9, 1]);
   seat('chair', 8, 3, 'N', { v: 3 }); seat('chair', 9, 3, 'N', { v: 3 });
+  inter('secret', 'Bookshelf', 0, 3, [1, 3]);
+
+  /* ===== THE ATTIC  i AX0..AX0+13, j AY0..AY0+8  (second floor under a pitched roof: one big secret study table) */
+  fillZone(ZW, AX0, AY0, AX0 + AW - 1, AY0 + AD - 1);
+  const at = (t, u, v, o) => put(t, AX0 + u, AY0 + v, o);
+  // the back row sits under the low eaves: trunks, crates, books and plants (nobody stands there)
+  [['plant', { v: 1 }], ['trunk', { v: 0 }], ['crate', { v: 0 }], ['trunk', { v: 1 }], ['bookpile', { v: 0 }], ['plant', { v: 3 }], ['trunk', { v: 2 }],
+    ['crate', { v: 1 }], ['bookpile', { v: 1 }], ['trunk', { v: 0 }], ['plant', { v: 2 }], ['crate', { v: 2 }]].forEach(([t, o], u) => at(t, u, 0, o));
+  for (let u = 12; u < AW; u++) kind[idx(AX0 + u, AY0)] = K_BLOCK;
+  // the stairwell comes up in the north-east corner; you step off it facing the table
+  at('stairs', 12, 1, { h: 3, dd: 2 });
+  inter('stairs', 'Stairs down', AX0 + 12, AY0 + 3, [AX0 + 12, AY0 + 4]);
+  // the gable end: bookshelves either side of the round window, a lamp below it
+  at('plant', 0, 1, { v: 0 }); at('shelf', 0, 2, { f: 'E', v: 71 }); at('sidetable', 0, 3, { lamp: true }); at('shelf', 0, 4, { f: 'E', v: 72 });
+  at('crate', 0, 5, { v: 1 }); at('trunk', 0, 6, { v: 2, f: 'E' }); at('plantTall', 0, 7, { v: 2 }); at('plant', 0, 8, { v: 1 });
+  // the big table: six tiles long, twelve study chairs and an armchair at its head
+  for (let k = 0; k < 6; k++) {
+    at('ltable', 4 + k, 4, { tz: Z.desk, ends: (k === 0 ? 'm' : '') + (k === 5 ? 'p' : ''), lamp: k === 1 || k === 4 });
+    seat('chair', AX0 + 4 + k, AY0 + 3, 'S', { study: true, v: 3 }); seat('chair', AX0 + 4 + k, AY0 + 5, 'N', { study: true, v: 3 });
+  }
+  seat('armchair', AX0 + 3, AY0 + 4, 'E', { study: true, v: 4 });
+  // the front (cut-away) side: a few old things along the eaves
+  at('trunk', 3, 8, { v: 1 }); at('plant', 7, 8, { v: 3 }); at('bookpile', 8, 8, { v: 2 }); at('crate', 11, 8, { v: 0 }); at('plantTall', 13, 8, { v: 0 });
+  at('globe', 13, 6); at('lampFloor', 1, 7);
 
   /* ------------------------------------------------------------------ derived data */
-  const walkableT = (i, j) => inb(i, j) && (kind[idx(i, j)] === K_FLOOR || kind[idx(i, j)] === K_DOOR);
+  const walkableT = (i, j) => ing(i, j) && (kind[idx(i, j)] === K_FLOOR || kind[idx(i, j)] === K_DOOR);
   const FV = SC.FACE_VEC;
   for (const ob of OB) {
     if (!ob.seat) continue;
     const s = ob.seat, F = FV[s.facing], fi = s.i + F[0], fj = s.j + F[1];
-    const tob = inb(fi, fj) ? occ[idx(fi, fj)] : null;
+    const tob = ing(fi, fj) ? occ[idx(fi, fj)] : null;
     if (tob && tob.tz && !tob.seat) {
       s.table = { x: s.i + 0.5 + F[0] * 0.8, y: s.j + 0.5 + F[1] * 0.8, z: tob.tz };
       (tob.tseats = tob.tseats || []).push(s);
@@ -604,7 +634,7 @@ window.SC = window.SC || {};
     buildRefl();
     const cv = document.createElement('canvas'); cv.width = FWID; cv.height = FHEI;
     const c = cv.getContext('2d'), img = c.createImageData(FWID, FHEI), D = img.data;
-    const rugAt = new Array(W * H).fill(null).map(() => []);
+    const rugAt = new Array(GW * GH).fill(null).map(() => []);
     for (const r of RUGS) for (let j = Math.max(0, Math.floor(r.y0 - 0.1)); j <= Math.min(H - 1, Math.floor(r.y1 + 0.1)); j++) for (let i = Math.max(0, Math.floor(r.x0 - 0.1)); i <= Math.min(W - 1, Math.floor(r.x1 + 0.1)); i++) rugAt[idx(i, j)].push(r);
     for (let py = 0; py < FHEI; py++) for (let px = 0; px < FWID; px++) {
       const a = (px + FX0 + 0.5) / 24, b = (py + FY0 + 0.5) / 12, x = (a + b) / 2, y = (b - a) / 2;
@@ -1493,8 +1523,9 @@ window.SC = window.SC || {};
   const EMPTY = { viewer: null, sitters: null, sleepers: null, games: null };
   let ST = EMPTY, NOW = 0, lastView = null, ready = false;
   const getM = (m, k) => (m ? (typeof m.get === 'function' ? m.get(k) : m[k]) : null);
-  const ALL = [];
-  const addD = (d, layer, px, py, ex, draw) => ALL.push({ d, layer, draw, bx0: px - ex[0], by0: py - ex[1], bx1: px + ex[2], by1: py + ex[3] });
+  const ALL = [], ALL_A = [];                    // drawables downstairs / in the attic
+  let TGT = null;                                 // where addD puts drawables: ALL (downstairs) or ALL_A (attic)
+  const addD = (d, layer, px, py, ex, draw) => (TGT || ALL).push({ d, layer, draw, bx0: px - ex[0], by0: py - ex[1], bx1: px + ex[2], by1: py + ex[3] });
   const TEXT = [32, 96, 32, 36], BEXT = [64, 60, 64, 50], TREX = [56, 112, 56, 30], OEXT = [40, 110, 72, 40];
 
   /* ---- wall cut-away. Walls drop to a stub only while you are in a room they would hide (never by
@@ -1583,6 +1614,9 @@ window.SC = window.SC || {};
   function buildDrawables() {
     for (const o of OB) {
       const [px, py] = iso(o.i, o.j);
+      TGT = inA(o.i, o.j) ? ALL_A : ALL;
+      if (o.t === 'secret') { secretDrawable(); continue; }
+      if (o.t === 'stairs') { let ss = null; addD(o.i + o.j + 1 + (o.dd || 0), 0, px, py, [90, 50, 40, 140], (ctx) => P.blit(ctx, ss || (ss = P.sprite('obj|stairs', 130, 190, 90, 50, stairsArt)), px, py)); continue; }
       if (o.seat) {
         const k = 'seat|' + o.t + '|' + o.f + '|' + o.v + '|' + o.arms, d = o.i + o.j + 1;
         let s0 = null, s2 = null;
@@ -1635,7 +1669,7 @@ window.SC = window.SC || {};
       const key = 'obj|' + o.t + '|' + o.i + ',' + o.j;
       let sc = null;
       const sp = () => sc || (sc = spr(key, (c) => DRAW[o.t](c, o)));
-      const d = o.i + o.j + 1;
+      const d = o.i + o.j + 1 + (o.dd || 0);
       if (o.t === 'tree') {
         const tsp = () => sc || (sc = P.sprite(key, 112, 150, 56, 120, (c) => DRAW.tree(c, o)));
         addD(d, 0, px, py, TREX, (ctx) => { const a = seeThrough(px, py + 12, d), pa = ctx.globalAlpha; ctx.globalAlpha = pa * a; P.blit(ctx, tsp(), px, py); ctx.globalAlpha = pa; });
@@ -1654,6 +1688,7 @@ window.SC = window.SC || {};
         addD(d, 0, px, py, TEXT, (ctx) => { P.blit(ctx, sp(), px, py); const f = (Math.floor(NOW / 420) + ph) % 4; P.blit(ctx, fr[f] || (fr[f] = screenSprite(o, f)), px, py); });
       } else addD(d, 0, px, py, TEXT, (ctx) => P.blit(ctx, sp(), px, py));
     }
+    TGT = null;
     // interior walls + door lintels
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const t = kind[idx(i, j)];
@@ -1694,6 +1729,7 @@ window.SC = window.SC || {};
       if (tall && !o.back) addD(d, 0, px, py, TREX, (ctx) => { const a = seeThrough(px, py + 12, d), pa = ctx.globalAlpha; ctx.globalAlpha = pa * a; P.blit(ctx, sp(), px, py); ctx.globalAlpha = pa; });
       else addD(d, 0, px, py, tall ? TREX : OEXT, (ctx) => P.blit(ctx, sp(), px, py));
     }
+    TGT = null; atticDrawables();
     const big = (o, d) => ALL.push({ d, layer: 0, draw: (ctx) => blitPart(ctx, o, lastView), bx0: o.x0, by0: o.y0, bx1: o.x0 + o.cv.width, by1: o.y0 + o.cv.height });
     big(northW, -1e6); big(westW, -1e6 + 1);
   }
@@ -1707,6 +1743,7 @@ window.SC = window.SC || {};
   function halo(c, sx, sy, r, rgb, a) { for (let b = 0; b < 3; b++) { const k = 1 - b * 0.3; P.ellipse(c, sx, sy, r * k, r * k * 0.8, 'rgba(' + rgb + ',' + a + ')'); } }
   function collectLights() {
     for (const o of OB) {
+      if (inA(o.i, o.j)) continue;                 // the attic has its own light (buildAtticLight)
       const cx = o.i + 0.5, cy = o.j + 0.5;
       switch (o.t) {
         case 'lampFloor': POOLS.push([cx, cy, 1.9, WARM, 0.068]); HALOS.push([cx, cy, 56, 12, WARM, 0.07]); break;
@@ -1801,6 +1838,13 @@ window.SC = window.SC || {};
   function drawLighting(ctx, now, view) {
     init();
     view = view || lastView;
+    if (viewFloorOf(view, null) === 1) {
+      atticInit(); blitPart(ctx, aLight, view);
+      const pa = ctx.globalAlpha, tk = Math.floor((now || 0) / 1000 * 1.6);
+      for (let b = 0; b < ABULBS.length; b++) { const [x, y, col] = ABULBS[b]; if (hash(b + 7, tk) < 0.8) continue; ctx.globalAlpha = pa * 0.5; P.rect(ctx, x - 1, y - 1, 3, 4, col); ctx.globalAlpha = pa; P.rect(ctx, x, y, 1, 2, '#ffffff'); }
+      ctx.globalAlpha = pa;
+      return;
+    }
     blitPart(ctx, lightCv, view);
     const t = (now || 0) / 1000, pa = ctx.globalAlpha;
     const inV = (x, y, m) => !view || (x > view.x0 - m && x < view.x1 + m && y > view.y0 - m && y < view.y1 + m);
@@ -1835,6 +1879,7 @@ window.SC = window.SC || {};
   let rainOn = true;
   function gardenOpen(x, y) { const t = idx(x | 0, y | 0); return zone[t] === ZG && (kind[t] === K_FLOOR || kind[t] === K_BLOCK); }
   function openAir(x, y) {                         // 0 under a roof / in a wall; otherwise 1 (fading out with the outdoor margin)
+    if (floorAt(x, y)) return 0;                     // the attic
     if (x >= 0 && y >= 0 && x < W && y < H) return gardenOpen(x, y) ? 1 : 0;
     if (x > -OT - 0.05 && y > -OT - 0.05 && x < W + 0.55 && y < H + 0.55) return 0;      // outer walls and the garden hedge
     const dx = x < 0 ? -x : x > W ? x - W : 0, dy = y < 0 ? -y : y > H ? y - H : 0, dist = Math.max(dx, dy);
@@ -2069,11 +2114,13 @@ window.SC = window.SC || {};
   }
   function drawFloor(ctx, view) {
     init(); lastView = view || null;
+    curFloor = view && view.floor ? 1 : 0;
+    if (curFloor === 1) { atticInit(); blitPart(ctx, aFloor, view); return; }
     blitPart(ctx, { cv: floorCv, x0: FX0, y0: FY0 }, view);
     shimmer(ctx, view || null);
   }
   const zoneIdx = (x, y) => {
-    const i = Math.floor(x), j = Math.floor(y); if (!inb(i, j)) return ZH;
+    const i = Math.floor(x), j = Math.floor(y); if (!inb(i, j)) return floorAt(x, y) ? ZW : ZH;
     const z = zone[idx(i, j)]; if (z) return z;
     for (const [a, b] of [[i, j + 1], [i + 1, j], [i, j - 1], [i - 1, j]]) { const q = zOf(a, b); if (q) return q; }
     return ZH;
@@ -2083,17 +2130,250 @@ window.SC = window.SC || {};
     ST = state || EMPTY; NOW = now || 0;
     const v = view || (state && state.view) || lastView;
     if (view || (state && state.view)) lastView = v;
+    if (viewFloorOf(view || (state && state.view), state) === 1) {
+      const out = [];
+      for (const it of ALL_A) if (!v || (it.bx1 >= v.x0 && it.bx0 <= v.x1 && it.by1 >= v.y0 && it.by0 <= v.y1)) out.push(it);
+      return out;
+    }
     updateCuts(NOW);
     const out = [];
     for (const it of ALL) if (!v || (it.bx1 >= v.x0 && it.bx0 <= v.x1 && it.by1 >= v.y0 && it.by0 <= v.y1)) out.push(it);
     rainDrawables(out, v); windowDrips(out, v);
     return out;
   }
+  /* ================================================================== THE ATTIC (floor 1) + the secret bookcase */
+  // main.js draws one floor at a time: drawFloor / drawables / drawLighting switch on view.floor (else the viewer's
+  // position). Upstairs only the attic is drawn, floating in the dark; downstairs never shows it.
+  // a saltbox roof: a steep back slope (so it reads as a slanted ceiling in this view) up to the ridge at AMID, then a
+  // long gentle front slope that is cut away like the front walls downstairs
+  const AKNEE = 18, ARZ = 150, AMID = AY0 + 3.2, AX1 = AX0 + AW, AY1 = AY0 + AD;
+  const roofZ = (y) => (y <= AMID ? AKNEE + (ARZ - AKNEE) * Math.max(0, (y - AY0) / (AMID - AY0)) : ARZ - (ARZ - AKNEE) * Math.min(1, (y - AMID) / (AY1 - AMID)));
+  const floorAt = (x, y) => (x >= AX0 - 3 && x < AX1 + 3 && y >= AY0 - 3 && y < AY1 + 3 ? 1 : 0);
+  const PORTALS = [{ id: 'attic', a: [0, 3], b: [AX0 + 12, AY0 + 4] }];     // a: library (floor 0), b: attic (floor 1)
+  let curFloor = 0;
+  const viewFloorOf = (view, state) => (view && view.floor != null ? (view.floor ? 1 : 0)
+    : state && state.viewer && isFinite(state.viewer.x) ? floorAt(state.viewer.x, state.viewer.y) : curFloor);
+  const AFX0 = (AX0 - AY1) * 24 - 8, AFY0 = (AX0 + AY0) * 12 - ARZ - 12, AFX1 = (AX1 - AY0) * 24 + 8, AFY1 = (AX1 + AY1) * 12 + 20;
+  const AFL = PAL(['#6e5440', '#664c39', '#76593f', '#5f4735', '#6a4f3b']);
+  const ARUGS = [[AX0 + 2.55, AY0 + 2.35, AX0 + 10.45, AY0 + 6.65, 'oriental', ['#7a3a2e', '#3a2a30', '#d9a85a', '#5a2e2a']],
+    [AX0 + 0.55, AY0 + 2.2, AX0 + 2.45, AY0 + 4.8, 'round', ['#4f5a6a', '#2e3442', '#c9a45a', '#6a7a8a']]]
+    .map((r) => ({ x0: r[0], y0: r[1], x1: r[2], y1: r[3], t: r[4], c: r[5].map(hx3) }));
+  const AWIN = { y: AMID, z: 100, ry: 0.8, rz: 26 };                          // the round window in the gable
+  const ASKY = { x0: AX0 + 5.18, x1: AX0 + 6.82, s0: 0.3, s1: 0.6 };          // skylight on the back slope (fractions of the slope)
+  const slopeP = (x, s, dz) => isoF(x, AY0 + s * (AMID - AY0), roofZ(AY0 + s * (AMID - AY0)) - (dz || 0));
+  let aFloor = null, aBack = null, aLight = null;
+  const ABULBS = [];
+
+  DRAW.trunk = (c, o) => {
+    const col = ['#6b4a2e', '#3f4f5e', '#6a3a30'][o.v % 3], E = o.f === 'E', BR = '#c9a24a', STR = '#33251b';
+    const bx = (x, y, w, d, h, z, cl, op) => (E ? B(c, y, x, d, w, h, z, cl, op) : B(c, x, y, w, d, h, z, cl, op));
+    bx(0.1, 0.24, 0.8, 0.54, 13, 0, col, { top: sh(col, 0.12) });
+    bx(0.12, 0.26, 0.76, 0.5, 5, 13, sh(col, 0.1), { top: sh(col, 0.22) });
+    for (const a of [0.28, 0.64]) bx(a, 0.23, 0.07, 0.56, 18.5, 0, STR, { top: sh(STR, 0.2) });
+    for (const a of [0.1, 0.84]) bx(a, 0.72, 0.06, 0.07, 13, 0, BR, { top: sh(BR, 0.2) });
+    const q = E ? isoF(0.78, 0.5, 12) : isoF(0.5, 0.78, 12); P.rect(c, q[0] - 1, q[1] - 2, 3, 3, BR); PX(c, q[0], q[1] - 1, '#3a2a1a');
+  };
+  DRAW.crate = (c, o) => {
+    const wc = '#9a7448';
+    B(c, 0.16, 0.2, 0.68, 0.6, 14, 0, wc, { top: '#3a2a1e' });
+    for (const z of [4, 9]) { F(c, 'y', 0.8, 0.16, 0.84, z, z + 1, sh(wc, -0.35)); F(c, 'x', 0.84, 0.2, 0.8, z, z + 1, sh(wc, -0.45)); }
+    const rr = SC.rng(o.i * 7 + o.j * 13 + o.v), BKC = ['#7a2f32', '#3e5a6e', '#5f7a45', '#c9a24a', '#6a4a7a', '#d6c6a0'];
+    if (o.v % 3 === 0) for (let k = 0; k < 6; k++) B(c, 0.22 + k * 0.095, 0.3 + rr() * 0.1, 0.07, 0.34, 4 + rr() * 5, 13, BKC[(rr() * 6) | 0]);
+    else if (o.v % 3 === 1) for (let k = 0; k < 4; k++) { const q = isoF(0.3 + (k & 1) * 0.36, 0.36 + (k >> 1) * 0.26, 13); P.rect(c, q[0] - 2, q[1] - 6, 5, 6, ['#9ab8a0', '#c9a24a', '#a8c0d0', '#d09a6a'][k]); P.rect(c, q[0] - 2, q[1] - 7, 5, 1, '#5a4a3a'); }
+    else for (let k = 0; k < 3; k++) { const q = isoF(0.32 + k * 0.17, 0.5, 12); P.rect(c, q[0] - 1, q[1] - 14 + k * 2, 3, 14 - k * 2, ['#e8dcc0', '#d6c6a0', '#c9b48a'][k]); PX(c, q[0], q[1] - 14 + k * 2, '#8a6a4a'); }
+  };
+  DRAW.bookpile = (c, o) => {
+    const rr = SC.rng(o.i * 31 + o.j * 7 + o.v), BKC = ['#7a2f32', '#3e5a6e', '#5f7a45', '#8a6a3a', '#6a4a7a', '#2f3a52', '#a8453a'];
+    [[0.18, 0.3, 4], [0.5, 0.42, 3], [0.3, 0.6, 2]].forEach(([x, y, n]) => {
+      let z = 0;
+      for (let k = 0; k < n; k++) { const w = 0.32 + rr() * 0.08, d = 0.22 + rr() * 0.05, h = 3, col = BKC[(rr() * 7) | 0]; B(c, x + rr() * 0.04, y + rr() * 0.03, w, d, h, z, col, { top: k === n - 1 ? sh(col, 0.15) : '#e8dcc0' }); z += h; }
+    });
+    const q = isoF(0.34, 0.42, 12);
+    if (o.v % 3 === 0) { P.rect(c, q[0] - 1, q[1] - 5, 3, 5, '#efe6d0'); P.rect(c, q[0], q[1] - 7, 1, 2, '#ffd27a'); }
+    else if (o.v % 3 === 1) cupAt(c, q, '#c96a4a');
+  };
+  function stairsArt(c) {                            // the stairwell, local x 0..1, y 0..3: steps going down to the north
+    const hole = [isoF(0.08, 0.06, 0), isoF(0.92, 0.06, 0), isoF(0.92, 2.96, 0), isoF(0.08, 2.96, 0)];
+    c.save(); c.beginPath(); hole.forEach((p, k) => (k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.clip();
+    P.poly(c, hole, '#0c0807');
+    F(c, 'x', 0.08, 0.06, 2.96, -70, 0, '#1e1611'); F(c, 'y', 0.06, 0.08, 0.92, -70, 0, '#171010');
+    for (let k = 7; k >= 0; k--) {
+      const yb = 2.96 - k * 0.36, ya = yb - 0.36, z = -(k + 1) * 7.5, t = sh('#7a5a40', -0.07 * k);
+      TOP(c, 0.08, ya, 0.92, yb, z, t); F(c, 'y', yb, 0.08, 0.92, z, z + 7.5, sh(t, -0.3));
+      LINE(c, isoF(0.08, yb, z + 7.5), isoF(0.92, yb, z + 7.5), sh(t, 0.15));
+    }
+    P.poly(c, [isoF(0.08, 0.06, -40), isoF(0.92, 0.06, -40), isoF(0.92, 1.2, -40), isoF(0.08, 1.2, -40)], 'rgba(255,190,110,0.10)');
+    c.restore();
+    // trim around the opening, then a rail on each side
+    TOP(c, 0, 0, 0.08, 3, 0.5, '#8a6a4a'); TOP(c, 0.92, 0, 1, 3, 0.5, '#7a5c40'); TOP(c, 0, 0, 1, 0.06, 0.5, '#8a6a4a');
+    for (const x of [0.01, 0.92]) {
+      for (const y of [0.04, 0.98, 1.92, 2.86]) B(c, x, y, 0.07, 0.07, 25, 0, '#4a3020', { top: '#6a4a32' });
+      for (let y = 0.27; y < 2.86; y += 0.235) B(c, x + 0.02, y, 0.03, 0.03, 22, 0, '#5a3a26');
+      B(c, x, 0.02, 0.07, 2.92, 3, 22, '#5a3a26', { top: '#8a623e' });
+    }
+  }
+  // the secret bookcase: closed it is a bookshelf with one book sticking out; open it swings into the room
+  function secretArt(c, q) {
+    const Ht = 68, D = 0.42, wc = '#553826';
+    if (q <= 0) {
+      DRAW.shelf(c, { t: 'shelf', i: 0, j: 3, f: 'E', v: 53 });
+      B(c, D, 0.6, 0.09, 0.08, 10, 42, '#8a2f2a', { top: '#b0503e', left: '#6e2620', right: '#5a1e1a' });
+      return;
+    }
+    // the doorway behind it: a narrow stair climbing into the wall, warm light at the top
+    F(c, 'x', 0.01, 0.1, 0.92, 0, 62, '#3a2618'); F(c, 'x', 0.01, 0.16, 0.86, 0, 58, '#0d0909');
+    for (let k = 0; k < 6; k++) { const z = 3 + k * 9, y0 = 0.18 + k * 0.05; F(c, 'x', 0.01, y0, 0.84, z, z + 2, sh('#6a4a32', -0.08 * (5 - k))); F(c, 'x', 0.01, y0, 0.84, z + 2, z + 3, '#2a1c14'); }
+    F(c, 'x', 0.01, 0.2, 0.84, 50, 58, 'rgba(255,196,120,0.28)'); F(c, 'x', 0.01, 0.3, 0.74, 54, 58, 'rgba(255,214,150,0.3)');
+    // the bookcase itself, turned by phi around its front-south corner
+    const ph = q / 8 * 1.2, cs = Math.cos(ph), sn = Math.sin(ph), Hx = D, Hy = 0.98;
+    const R = (x, y) => [Hx + (x - Hx) * cs - (y - Hy) * sn, Hy + (x - Hx) * sn + (y - Hy) * cs];
+    const BN = R(0.02, 0.02), FN = R(D, 0.02), FS = [Hx, Hy], BS = R(0.02, 0.98);
+    const face = (a, b, col) => P.poly(c, [isoF(a[0], a[1], 0), isoF(b[0], b[1], 0), isoF(b[0], b[1], Ht), isoF(a[0], a[1], Ht)], col);
+    if (ph < 0.785) face(FS, BS, sh(wc, -0.2)); else face(BN, FN, sh(wc, -0.1));
+    face(FN, FS, wc);
+    const L = (t) => [FN[0] + (FS[0] - FN[0]) * t, FN[1] + (FS[1] - FN[1]) * t];
+    const strip = (t0, t1, z0, z1, col) => { const a = L(t0), b = L(t1); P.poly(c, [isoF(a[0], a[1], z0), isoF(b[0], b[1], z0), isoF(b[0], b[1], z1), isoF(a[0], a[1], z1)], col); };
+    strip(0.05, 0.95, 4, Ht - 4, '#2a1c14');
+    const rr = SC.rng(53 * 977 + 13);
+    for (let r = 0; r < 5; r++) {
+      const z0 = 4 + Math.round(r * 12), zt = z0 + 10; let a = 0.08;
+      while (a < 0.9) { const w = (2 + Math.floor(rr() * 2.2)) / 24, col = BOOKC[(rr() * 12) | 0]; if (a + w > 0.92) break; strip(a, a + w, z0, z0 + Math.min(10, 7 + Math.floor(rr() * 4)), col); a += w; }
+      strip(0.05, 0.95, z0 - 2, z0, sh(wc, 0.18));
+    }
+    P.poly(c, [isoF(BN[0], BN[1], Ht), isoF(FN[0], FN[1], Ht), isoF(FS[0], FS[1], Ht), isoF(BS[0], BS[1], Ht)], sh(wc, 0.15));
+  }
+  let secA = 0, secT = -1;
+  function secretDrawable() {
+    const [px, py] = iso(0, 3), sp = [];
+    addD(0 + 3 + 1, 0, px, py, BEXT, (ctx) => {
+      const target = Math.max(0, Math.min(1, +ST.secret || 0)), dt = secT < 0 ? 1 : Math.min(0.2, Math.max(0, (NOW - secT) / 1000)); secT = NOW;
+      secA += (target - secA) * Math.min(1, dt * 5); if (Math.abs(target - secA) < 0.01) secA = target;
+      const q = Math.round(secA * 8);
+      P.blit(ctx, sp[q] || (sp[q] = P.sprite('obj|secret|' + q, 128, 140, 64, 104, (c) => secretArt(c, q))), px, py);
+    });
+  }
+
+  function buildAtticFloor() {
+    const o = mkCv(AFX0, AFY0, AFX1, AFY1), c = o.c, w = o.cv.width, h = o.cv.height, img = c.createImageData(w, h), D = img.data;
+    for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+      const a = (px + o.x0 + 0.5) / 24, b = (py + o.y0 + 0.5) / 12, x = (a + b) / 2, y = (b - a) / 2;
+      if (x < AX0 || y < AY0 || x >= AX1 || y >= AY1) continue;
+      let [col, k] = planks(x, y, AFL, 0.34, 2.3, false);
+      for (const r of ARUGS) { const rc = rugColor(r, x, y); if (rc) { col = rc[0]; k = rc[1]; } }
+      const ob = occ[idx(x | 0, y | 0)];
+      if (ob && !ob.free && ob.t !== 'stairs') { const ins = SHADOW[ob.t] != null ? SHADOW[ob.t] : 0.04; if (x > ob.i + ins && x < ob.i + ob.w - ins && y > ob.j + ins && y < ob.j + ob.h - ins) k *= 0.74; }
+      const dn = y - AY0, dw = x - AX0;
+      if (dn < 1.3) k *= 0.66 + dn * 0.26; if (dw < 0.3) k *= 0.78 + dw * 0.7;
+      const q = (py * w + px) * 4; D[q] = Math.min(255, col[0] * k); D[q + 1] = Math.min(255, col[1] * k); D[q + 2] = Math.min(255, col[2] * k); D[q + 3] = 255;
+    }
+    c.putImageData(img, 0, 0);
+    F(c, 'y', AY1, AX0, AX1, -10, 0, '#2c1f17'); F(c, 'x', AX1, AY0, AY1, -10, 0, '#21170f');
+    F(c, 'y', AY1, AX0, AX1, -1, 0, '#5a4130'); F(c, 'x', AX1, AY0, AY1, -1, 0, '#4a3628');
+    aFloor = o;
+  }
+  function buildAtticBack() {                        // knee wall, the back slope with rafters and a skylight, the gable
+    const o = mkCv(AFX0, AFY0, AFX1, AFY1), c = o.c;
+    F(c, 'y', AY0, AX0, AX1, 0, AKNEE, '#4e392b'); F(c, 'y', AY0, AX0, AX1, AKNEE - 2, AKNEE, '#3a291e');
+    for (let k = 0; k < 16; k++) {
+      const s0 = k / 16, s1 = (k + 1) / 16, A0 = slopeP(AX0, s0), A1 = slopeP(AX1, s0), B1 = slopeP(AX1, s1), B0 = slopeP(AX0, s1);
+      P.poly(c, [A0, A1, B1, B0], sh(k & 1 ? '#5e4535' : '#654b3a', -0.2 * s0)); LINE(c, A0, A1, 'rgba(28,18,12,0.55)');
+    }
+    // skylight: dark glass, a few stars, a frame (the rain is drawn live)
+    const sk = [slopeP(ASKY.x0, ASKY.s0), slopeP(ASKY.x1, ASKY.s0), slopeP(ASKY.x1, ASKY.s1), slopeP(ASKY.x0, ASKY.s1)];
+    P.poly(c, [slopeP(ASKY.x0 - 0.1, ASKY.s0 - 0.03), slopeP(ASKY.x1 + 0.1, ASKY.s0 - 0.03), slopeP(ASKY.x1 + 0.1, ASKY.s1 + 0.03), slopeP(ASKY.x0 - 0.1, ASKY.s1 + 0.03)], '#2e2018');
+    P.poly(c, sk, '#1a2140');
+    P.poly(c, [sk[0], sk[1], slopeP(ASKY.x1, (ASKY.s0 + ASKY.s1) / 2), slopeP(ASKY.x0, (ASKY.s0 + ASKY.s1) / 2)], '#232b52');
+    const rs = SC.rng(91); for (let k = 0; k < 9; k++) { const p = slopeP(ASKY.x0 + 0.1 + rs() * 1.44, ASKY.s0 + 0.03 + rs() * 0.26); PX(c, p[0], p[1], rs() < 0.5 ? '#f4eed8' : '#9fb0e0'); }
+    LINE(c, slopeP((ASKY.x0 + ASKY.x1) / 2, ASKY.s0), slopeP((ASKY.x0 + ASKY.x1) / 2, ASKY.s1), '#3a281c');
+    // rafters every two tiles, the ridge beam
+    for (let x = AX0 + 1; x < AX1; x += 2) {
+      P.poly(c, [slopeP(x - 0.09, 0), slopeP(x + 0.09, 0), slopeP(x + 0.09, 1, 1), slopeP(x - 0.09, 1, 1)], '#3e2a1e');
+      LINE(c, slopeP(x + 0.09, 0), slopeP(x + 0.09, 1, 1), '#5e4230');
+    }
+    B(c, AX0, AMID - 0.1, AW, 0.2, 8, ARZ - 8, '#3a281c', { top: '#3a281c', left: '#4a3426', right: '#2e2016' });
+    // the west gable: vertical boards up to the roof line, the round window, a little shelf of jars under it
+    for (let y = AY0; y < AY1 - 0.001; y += 0.25) {
+      const ya = y, yb = y + 0.25, col = sh(hash(Math.floor(y * 4), 5) > 0.5 ? '#7a5a42' : '#71533d', -0.05);
+      P.poly(c, [isoF(AX0, ya, 0), isoF(AX0, yb, 0), isoF(AX0, yb, roofZ(yb)), isoF(AX0, ya, roofZ(ya))], col);
+      LINE(c, isoF(AX0, ya, 0), isoF(AX0, ya, roofZ(ya)), 'rgba(40,26,18,0.45)');
+    }
+    LINE(c, isoF(AX0, AY0, AKNEE), isoF(AX0, AMID, ARZ), '#2e2016'); LINE(c, isoF(AX0, AMID, ARZ), isoF(AX0, AY1, AKNEE), '#2e2016');
+    LINE(c, isoF(AX0, AMID, ARZ + 1), isoF(AX0, AY1, AKNEE + 1), '#4a3426');
+    const ring = (k, col) => { const pts = []; for (let a = 0; a < 6.2832; a += 0.2) pts.push(isoF(AX0 + 0.01, AWIN.y + Math.cos(a) * AWIN.ry * k, AWIN.z + Math.sin(a) * AWIN.rz * k)); P.poly(c, pts, col); };
+    ring(1.2, '#3a281c'); ring(1.08, '#5a4030'); ring(1, '#1a2140');
+    const rw = SC.rng(17); for (let k = 0; k < 10; k++) { const a = rw() * 6.28, r = Math.sqrt(rw()) * 0.85, p = isoF(AX0 + 0.01, AWIN.y + Math.cos(a) * AWIN.ry * r, AWIN.z + Math.sin(a) * AWIN.rz * r); PX(c, p[0], p[1], rw() < 0.6 ? '#f4eed8' : '#9fb0e0'); }
+    { const m = isoF(AX0 + 0.01, AWIN.y + 0.35, AWIN.z + 12); P.ellipse(c, m[0], m[1], 4, 4, '#efe6c8'); P.ellipse(c, m[0] - 2, m[1] - 1, 3.5, 3.5, '#1a2140'); }
+    F(c, 'x', AX0 + 0.01, AWIN.y - 0.03, AWIN.y + 0.03, AWIN.z - AWIN.rz, AWIN.z + AWIN.rz, '#3a281c');
+    F(c, 'x', AX0 + 0.01, AWIN.y - AWIN.ry, AWIN.y + AWIN.ry, AWIN.z - 1, AWIN.z + 1, '#3a281c');
+    B(c, AX0, AWIN.y - 0.6, 0.1, 1.2, 2, AWIN.z - AWIN.rz - 6, '#6a4a32', { top: '#8a6a4a' });
+    // the cut-away east end: the ends of the ridge and the back slope
+    LINE(c, slopeP(AX1, 0), slopeP(AX1, 1, 1), '#8a6a4a');
+    aBack = o;
+  }
+  function buildAtticLight() {
+    const o = mkCv(AFX0, AFY0, AFX1, AFY1), c = o.c;
+    pool(c, AX0 + 7, AY0 + 4.5, 6.5, WARM, 0.03);
+    for (const ob of OB) {
+      if (!inA(ob.i, ob.j)) continue;
+      if (ob.t === 'ltable' && ob.lamp) { pool(c, ob.i + 0.5, ob.j + 0.5, 1.6, '255,226,150', 0.06); const p = isoF(ob.i + 0.5, ob.j + 0.5, 30); halo(c, p[0], p[1], 30, '255,236,170', 0.09); }
+      if (ob.t === 'sidetable' || ob.t === 'lampFloor') { pool(c, ob.i + 0.6, ob.j + 0.5, 1.8, WARM, 0.07); const p = isoF(ob.i + 0.45, ob.j + 0.45, ob.t === 'lampFloor' ? 56 : 27); halo(c, p[0], p[1], 34, WARM, 0.09); }
+    }
+    // cool light from the round window and the skylight
+    pool(c, AX0 + 1.3, AMID, 1.5, '150,170,235', 0.05);
+    P.poly(c, [isoF(ASKY.x0 + 0.1, AY0 + 2.2, 0), isoF(ASKY.x1 + 0.1, AY0 + 2.2, 0), isoF(ASKY.x1 + 0.4, AY0 + 3.7, 0), isoF(ASKY.x0 + 0.4, AY0 + 3.7, 0)], 'rgba(150,170,235,0.05)');
+    // the eaves and the far corners stay dim
+    P.poly(c, [isoF(AX0, AY0, 0), isoF(AX1, AY0, 0), isoF(AX1, AY0, ARZ), isoF(AX0, AY0, ARZ)], 'rgba(10,6,16,0.0)');
+    // string lights: draped along the back slope between the rafters, and one along the ridge
+    const W8 = ['#ffe2a0', '#ffd27a', '#fff0c8', '#ffc890'];
+    const strand = (p0, p1, sag, n) => {
+      const pt = (t) => [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t + sag * 4 * t * (1 - t)];
+      let prev = pt(0);
+      for (let k = 1; k <= 20; k++) { const q = pt(k / 20); LINE(c, prev, q, 'rgba(58,40,30,0.7)'); prev = q; }
+      for (let k = 0; k < n; k++) {
+        const q = pt((k + 0.5) / n), col = W8[k % W8.length], x = Math.round(q[0]), y = Math.round(q[1]) + 1;
+        halo(c, x, y + 1, 7, rgbOf(col), 0.1); P.rect(c, x, y, 1, 2, col); PX(c, x, y, '#fffaf0'); ABULBS.push([x, y, col]);
+      }
+    };
+    for (let x = AX0 + 1; x < AX1 - 2; x += 2) if (x < ASKY.x0 - 1 || x > ASKY.x1) strand(slopeP(x, 0.42, 3), slopeP(x + 2, 0.42, 3), 6, 4);
+    strand(isoF(AX0 + 0.3, AMID + 0.12, ARZ - 9), isoF(AX0 + 7, AMID + 0.12, ARZ - 9), 9, 8);
+    strand(isoF(AX0 + 7, AMID + 0.12, ARZ - 9), isoF(AX1 - 0.4, AMID + 0.12, ARZ - 9), 9, 8);
+    aLight = o;
+  }
+  function atticInit() { if (!aFloor) { buildAtticFloor(); buildAtticBack(); buildAtticLight(); } }
+  function atticRain(ctx) {                          // live rain in the round window and on the skylight
+    const t = NOW / 1000, pa = ctx.globalAlpha;
+    if (REDUCED || !rainOn) return;
+    ctx.globalAlpha = pa * 0.6;
+    for (let k = 0; k < 14; k++) {
+      const ph = (t * 1.3 + k * 0.371) % 1, u = ((k * 0.618) % 1) * 1.8 - 0.9 - ph * 0.12, v = 1 - ph * 2;
+      if (u * u + v * v > 0.8) continue;
+      const p = isoF(AX0 + 0.01, AWIN.y + u * AWIN.ry, AWIN.z + v * AWIN.rz); P.rect(ctx, p[0], p[1], 1, 3, '#a8b8e0');
+    }
+    for (let k = 0; k < 12; k++) {
+      const ph = (t * 0.55 + k * 0.29) % 1, x = ASKY.x0 + 0.12 + ((k * 0.618) % 1) * 1.4, s = ASKY.s1 - 0.02 - ph * (ASKY.s1 - ASKY.s0 - 0.04);
+      const p = slopeP(x, s); P.rect(ctx, p[0], p[1], 1, 2, k & 1 ? '#c8d4f0' : '#8a9ac8');
+    }
+    ctx.globalAlpha = pa;
+  }
+  function atticDrawables() {                        // static back + live rain first, the furniture in between, the low front edge last
+    const box = [AFX0, AFY0, AFX1, AFY1];
+    ALL_A.push({ d: -1e6, layer: 0, bx0: box[0], by0: box[1], bx1: box[2], by1: box[3], draw: (ctx) => { atticInit(); blitPart(ctx, aBack, lastView); atticRain(ctx); } });
+    ALL_A.push({ d: 1e6, layer: 0, bx0: box[0], by0: box[1], bx1: box[2], by1: box[3], draw: (ctx) => {
+      F(ctx, 'y', AY1, AX0, AX1, 0, 9, '#4a3528'); F(ctx, 'x', AX1, AY0, AY1, 0, 9, '#3e2c21');
+      LINE(ctx, isoF(AX0, AY1, 9), isoF(AX1, AY1, 9), '#7a5a42'); LINE(ctx, isoF(AX1, AY0, 9), isoF(AX1, AY1, 9), '#6a4c38');
+      for (let x = AX0 + 1; x < AX1; x += 2) { const p = isoF(x, AY1, 11); P.rect(ctx, p[0] - 2, p[1] - 2, 4, 3, '#3e2a1e'); PX(ctx, p[0] - 1, p[1] - 1, '#6a4a32'); }
+    } });
+  }
+
   SC.world = {
-    W, H, spawn, seats, beds, gameTables, barista, interactables,
+    W: GW, H: GH, BW: W, BH: H, spawn, seats, beds, gameTables, barista, interactables,
     zones: ZONES.filter(Boolean),
     walkable: (i, j) => walkableT(Math.floor(i), Math.floor(j)),
     isStaff: (i, j) => inb(Math.floor(i), Math.floor(j)) && kind[idx(Math.floor(i), Math.floor(j))] === K_STAFF,
+    // floors: 0 = ground, 1 = the attic. portals join a tile downstairs (a) with one upstairs (b).
+    floorAt: (x, y) => floorAt(+x, +y), portals: PORTALS.map((p) => ({ id: p.id, a: p.a.slice(), b: p.b.slice() })),
+    portalAt: (i, j) => PORTALS.some((p) => (p.a[0] === i && p.a[1] === j) || (p.b[0] === i && p.b[1] === j)),
+    attic: { x0: AX0, y0: AY0, x1: AX1, y1: AY1 },
     zoneAt: (x, y) => ZONES[zoneIdx(x, y)],
     drawFloor, drawables, drawLighting,
     bg: BGC,
