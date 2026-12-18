@@ -1,25 +1,43 @@
 /* Study Cafe — arcade cabinets in the gaming room.
-   Three small original games drawn on a 168x144 pixel screen:
-     maze   "Bean Maze"    steer a coffee bean through a caramel maze, collect sugar cubes,
-                           espresso shots curdle the milk blobs so you can bump them.
-     snake  "Latte Line"   pour a growing line of foam, collect beans, avoid the rim and yourself.
-     bricks "Saucer Smash" bounce a sugar cube off a saucer to clear rows of biscuits.
-   API: SC.arcade.open(id, { onClose(score, best), onBest(score) }), close(), isOpen(), current(), GAMES.
+   Six small original games drawn on a 168x144 pixel screen:
+     maze   "Bean Maze"        steer a coffee bean through a caramel maze, collect sugar cubes,
+                               espresso shots curdle the milk blobs so you can bump them.
+     snake  "Latte Line"       pour a growing line of foam, collect beans, avoid the rim and yourself.
+     bricks "Saucer Smash"     bounce a sugar cube off a saucer to clear rows of biscuits.
+     stack  "Layer Cake"       one button: drop the sliding layer of sponge on the cake; what hangs over falls off.
+     drip   "Drip Drop"        slide a glass under a leaky espresso pipe, catch the drips, dodge the ice cubes.
+     hop    "Marshmallow Hop"  a marshmallow bounces from saucer to saucer up into the rainy night sky.
+   API: SC.arcade.open(id, { machine, onClose(score, best, id), onBest(score, id) }), close(), isOpen(), current(),
+        GAMES (id -> { name, help, pad }), on(fn) to hear 'open' | 'start' | 'over' | 'close' (the high score
+        board in fun.js listens and fills the board element on the attract and game over screens).
    The overlay runs its own animation loop while open and captures the keyboard (Esc leaves). */
 window.SC = window.SC || {};
 (function (SC) {
   'use strict';
 
   const GW = 168, GH = 144, LSK = 'studycafe.v3.arcade';
+  // pad: which touch controls show ('dpad' all four arrows, 'lr' left and right, 'go' just the big button);
+  // pointer: drag or hover on the screen steers; tap: tapping the screen is the action button while playing
   const GAMES = {
-    maze: { name: 'Bean Maze', help: 'Arrows or WASD steer the bean. Collect every sugar cube. Grab an espresso shot and the milk blobs curdle, so you can bump them for points.' },
-    snake: { name: 'Latte Line', help: 'Arrows or WASD turn the pour. Collect coffee beans to grow the line. Don\'t hit the rim or your own foam.' },
-    bricks: { name: 'Saucer Smash', help: 'Left and right (or drag) move the saucer. Space launches the sugar cube. Clear every biscuit.' },
+    maze: { name: 'Bean Maze', help: 'Arrows or WASD steer the bean. Collect every sugar cube. Grab an espresso shot and the milk blobs curdle, so you can bump them for points.', pad: 'dpad' },
+    snake: { name: 'Latte Line', help: 'Arrows or WASD turn the pour. Collect coffee beans to grow the line. Don\'t hit the rim or your own foam.', pad: 'dpad' },
+    bricks: { name: 'Saucer Smash', help: 'Left and right (or drag) move the saucer. Space launches the sugar cube. Clear every biscuit.', pad: 'lr', pointer: true, tap: true },
+    stack: { name: 'Layer Cake', help: 'Space, GO or a tap drops the sliding layer of sponge. Whatever hangs over the edge falls off, so line it up. Three perfect drops in a row make the cake wider again.', pad: 'go', tap: true },
+    drip: { name: 'Drip Drop', help: 'Left and right (or drag) slide the glass. Catch the coffee drips to fill it, dodge the ice cubes. Three misses and your shift is over.', pad: 'lr', pointer: true },
+    hop: { name: 'Marshmallow Hop', help: 'Left and right (or drag) steer the marshmallow. It bounces on every saucer, so climb as high as you can and don\'t fall off the bottom.', pad: 'lr', pointer: true },
   };
+  for (const k of Object.keys(GAMES)) Object.freeze(GAMES[k]);
+  Object.freeze(GAMES);
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  // personal bests per game; through SC.store when it is there so they follow a signed-in player
   const LS = {
-    get() { try { return JSON.parse(window.localStorage.getItem(LSK) || '{}') || {}; } catch (e) { return {}; } },
-    set(o) { try { window.localStorage.setItem(LSK, JSON.stringify(o)); } catch (e) { /* storage blocked */ } },
+    get() {
+      try {
+        const o = SC.store ? SC.store.get(LSK, {}) : JSON.parse(window.localStorage.getItem(LSK) || '{}');
+        return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+      } catch (e) { return {}; }
+    },
+    set(o) { try { if (SC.store) SC.store.set(LSK, o); else window.localStorage.setItem(LSK, JSON.stringify(o)); } catch (e) { /* storage blocked */ } },
   };
   function rng(seed) {
     let a = seed >>> 0;
