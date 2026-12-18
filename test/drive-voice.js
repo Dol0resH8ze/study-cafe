@@ -241,8 +241,43 @@
     c.up = true; c.aud = 1; c.lvl = 0.08; V.micLvl = 0.1; T.render();
   }
 
+  /* ---------------------------------------------------------------- #voicertc: one side of the real WebRTC test.
+     test/tools/voice-rtc.mjs opens two of these (?id=pA&other=pB and the reverse) in one Chrome with a fake mic and
+     drives them through window.vcrtc. Signaling goes over a BroadcastChannel, audio over real RTCPeerConnections. */
+  function scRtc() {
+    const q = new URLSearchParams(location.search), id = q.get('id'), other = q.get('other');
+    VT.setup({ net: { room: 'rtc' + (q.get('room') || ''), id, config: {} }, transport: 'broadcast' });
+    const big = longest(), a = big.a, used = new Set([a.join()]);
+    const spots = { near: [a, at(big.L, a[0], a[1], 2, used)], far: at(big.L, a[0], a[1], 15, used) };
+    const mine = id < other ? 0 : 1;
+    const max = {};
+    setInterval(() => {
+      for (const c of VT.conns.values()) max[c.id] = Math.max(max[c.id] || 0, c.lvl);
+      max.me = Math.max(max.me || 0, V.micLvl);
+    }, 50);
+    let otherPres = { mode: 'c', vc: 1 };
+    const keepMe = () => { const p = spots.near[mine]; if (Math.hypot(T.me.x - p[0], T.me.y - p[1]) > 0.01 && !window.vcrtc.away) place(T.me, p[0], p[1]); };
+    window.vcrtc = {
+      away: false,
+      start() { place(T.me, ...spots.near[mine]); peer(other, ...spots.near[1 - mine], otherPres); setInterval(keepMe, 200); return 'ok'; },
+      join: () => SC.voice.join().then(() => SC.voice.state),
+      me(where) { this.away = where === 'far'; const p = this.away ? spots.far : spots.near[mine]; place(T.me, p[0], p[1]); return 'ok'; },
+      other(where, o) { if (o) otherPres = Object.assign(otherPres, o); const p = where === 'far' ? spots.far : spots.near[1 - mine]; peer(other, p[0], p[1], otherPres); return 'ok'; },
+      mode(m) { T.setMode(m, true); return 'ok'; },
+      leave() { SC.voice.leave(); return SC.voice.state; },
+      reset() { for (const k of Object.keys(max)) delete max[k]; return 'ok'; },
+      state() {
+        const s = VT.summary();
+        return JSON.stringify({ st: s.st, paused: s.paused, mic: s.mic, master: s.master, actx: VT.actx && VT.actx.state, conns: s.conns, max,
+          audio: document.querySelectorAll('#vcAudio audio').length, hidden: document.hidden });
+      },
+    };
+    log('rtc-ready', id);
+  }
+
   (async () => {
     try {
+      if (H === 'voicertc') { scRtc(); return; }
       if (!VT) { console.error('DRIVE fail no SC.voice._test'); return; }
       T.keepToasts(true);
       if (H === 'voice') await scVoice();
