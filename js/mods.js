@@ -26,6 +26,7 @@
      wbStroke(stroke) / wbUndo(stroke) / wbMine() / wbWipe()   whiteboard changes (used to save strokes)
      boardKey() / boardRows(rows)   extra rows for the weekly board (the class board when signed in)
      focusTimer()                   a shared timer that replaces the pomodoro: { phase, left, label }
+     soundButton(btn)               take over the #snd button (fun.js: the sound mixer); return true to stop main's rain toggle
 */
 window.SC = window.SC || {};
 (function (SC) {

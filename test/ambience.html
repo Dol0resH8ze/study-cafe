@@ -1,23 +1,32 @@
 <!DOCTYPE html><html><head><meta charset="utf-8"><title>ambience test</title></head><body>
 <script>
-  // render the rain offline and report levels (no speakers needed)
-  const SR = 44100, SEC = 5, q = new URLSearchParams(location.search), OUT = +(q.get('o') || 0);
+  // render the ambience offline and report levels (no speakers needed)
+  // ?o=0..1 outdoor-ness, ?ch=rain,fire,chatter (channels on; default rain), ?season=winter, ?sec=6, ?fx=powerdown
+  const SR = 44100, q = new URLSearchParams(location.search), OUT = +(q.get('o') || 0), SEC = +(q.get('sec') || 6);
   let off = null;
   window.AudioContext = function () { off = new OfflineAudioContext(2, SR * SEC, SR); off.resume = () => Promise.resolve(); return off; };
 </script>
 <script src="../js/ambience.js"></script>
 <script>
 (async () => {
-  const A = SC.ambience, t0 = performance.now();
+  const A = SC.ambience, t0 = performance.now(), chs = (q.get('ch') || 'rain').split(',');
+  for (const c of ['rain', 'fire', 'chatter']) A.setChannel(c, chs.indexOf(c) >= 0);
+  if (q.get('season')) A.setSeason(q.get('season'));
   const ok = A.start(); A.setOutdoor(OUT);
+  if (chs.indexOf('chatter') >= 0) { for (const t of [1.2, 3.1, 4.4]) A._test.clink(t); }
+  if (q.get('fx')) { Object.defineProperty(off, 'state', { get: () => 'running' }); A.sfx(q.get('fx'), 0.8, 0); }
   const buildMs = performance.now() - t0;
   const buf = await off.startRendering();
-  const L = buf.getChannelData(0), R = buf.getChannelData(1), a = Math.floor(SR * 3), b = buf.length;
-  let ss = 0, pk = 0, zc = 0, d1 = 0;
-  for (let i = a; i < b; i++) { const v = (L[i] + R[i]) / 2; ss += v * v; pk = Math.max(pk, Math.abs(L[i]), Math.abs(R[i])); if (i > a && (v > 0) !== ((L[i - 1] + R[i - 1]) / 2 > 0)) zc++; d1 += Math.abs(v - (L[i - 1] + R[i - 1]) / 2); }
+  const L = buf.getChannelData(0), R = buf.getChannelData(1), a = q.get('fx') ? 0 : Math.floor(SR * 2), b = buf.length;
+  let ss = 0, pk = 0, zc = 0, lo = 0, lss = 0, prev = 0;
+  for (let i = a; i < b; i++) {
+    const v = (L[i] + R[i]) / 2; ss += v * v; pk = Math.max(pk, Math.abs(L[i]), Math.abs(R[i]));
+    if (i > a && (v > 0) !== (prev > 0)) zc++; prev = v;
+    lo += (v - lo) * 0.13; lss += lo * lo;            // one-pole lowpass at about 1 kHz
+  }
   const n = b - a, rms = Math.sqrt(ss / n);
-  window.__amb = (window.__amb || '') + 'AMBTEST outdoor=' + OUT + ' start=' + ok + ' build ' + buildMs.toFixed(0) + 'ms rms ' + rms.toFixed(4) + ' (' + (20 * Math.log10(rms)).toFixed(1) + ' dBFS) peak ' + pk.toFixed(3) + ' zero-crossings/s ' + (zc / (n / SR)).toFixed(0) + ' brightness ' + (d1 / n / rms).toFixed(3) + '\n';
-  let early = 0; for (let i = 0; i < SR * 0.2; i++) early = Math.max(early, Math.abs(L[i]));
-  window.__amb = (window.__amb || '') + 'AMBTEST first 200ms peak ' + early.toFixed(3) + ' (fade-in)' + '\n';
-})().then(() => { window.__done = window.__amb; }).catch((e) => { window.__done = 'AMBTEST fail ' + e; });
+  window.__done = 'AMBTEST ch=' + chs.join('+') + ' season=' + (A.season || 'none') + ' outdoor=' + OUT + (q.get('fx') ? ' fx=' + q.get('fx') : '') + ' start=' + ok + ' build ' + buildMs.toFixed(0) + 'ms'
+    + ' rms ' + rms.toFixed(4) + ' (' + (20 * Math.log10(rms || 1e-9)).toFixed(1) + ' dBFS) peak ' + pk.toFixed(3) + ' crest ' + (pk / (rms || 1)).toFixed(1)
+    + ' zc/s ' + Math.round(zc / (n / SR)) + ' below1k ' + (lss / (ss || 1)).toFixed(2) + ' state ' + JSON.stringify(A.state());
+})().catch((e) => { window.__done = 'AMBTEST fail ' + (e && e.stack || e); });
 </script></body></html>

@@ -2577,6 +2577,7 @@ window.SC = window.SC || {};
   const amb = () => SC.ambience || null;
   function ambKick() { if (rainSnd && amb()) amb().start(); }
   function ambInit() {
+    if (modsFirst('soundButton', $('snd'))) return;     // a mod (fun.js) turns the button into a sound mixer
     const b = $('snd');
     const sync = () => { if (!b) return; b.setAttribute('aria-pressed', rainSnd ? 'true' : 'false'); b.title = rainSnd ? 'Rain sound on (click to mute)' : 'Rain sound off (click to turn on)'; b.setAttribute('aria-label', b.title); b.classList.toggle('off', !rainSnd); };
     if (b) b.onclick = () => { rainSnd = !rainSnd; savePref(); sync(); if (amb()) amb().setOn(rainSnd); toast(rainSnd ? 'Rain sound on.' : 'Rain sound off.'); };

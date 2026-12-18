@@ -84,6 +84,46 @@
           expect(/No scores yet/.test(board().textContent), 'maze machine should be empty');
         }
       }
+      if (h === 'funmixer' || h === 'funwinter') {
+        const S = SC.fun.sounds, btn = document.getElementById('snd'), st = () => SC.store.get('studycafe.v5.sounds', null);
+        // the first time, the old rain on/off choice carries over
+        SC.store.setRaw('studycafe.v2.pref', JSON.stringify({ pomo: false, rain: false })); SC.store.set('studycafe.v5.sounds', null); S._load();
+        log('migrated', S.get().rain.on, 'btn', btn.className, btn.title, btn.getAttribute('aria-expanded'));
+        expect(S.get().rain.on === false && btn.classList.contains('off'), 'old rain pref ignored');
+        btn.click();
+        const p = S.panel, r = p && p.getBoundingClientRect();
+        log('panel', !!p && !p.hidden, p && [...p.querySelectorAll('.snd-name')].map((e) => e.textContent).join(','), 'box', r && [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)], 'vw', innerWidth, innerHeight);
+        expect(p && !p.hidden && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, 'mixer not on screen');
+        const rows = [...p.querySelectorAll('.snd-row')], cb = (k) => rows[k].querySelector('input[type=checkbox]'), rg = (k) => rows[k].querySelector('input[type=range]');
+        cb(1).click();                                     // fireplace on
+        rg(2).value = '30'; rg(2).dispatchEvent(new Event('input', { bubbles: true })); rg(2).dispatchEvent(new Event('change', { bubbles: true }));   // chatter at 30 turns it on
+        cb(0).click();                                     // rain back on
+        log('after', JSON.stringify(S.get()), 'amb', JSON.stringify(SC.ambience.channels()), 'saved', JSON.stringify(st()), 'btn off', btn.classList.contains('off'));
+        expect(S.get().fire.on && S.get().chatter.on && S.get().chatter.vol === 0.3 && S.get().rain.on, 'mixer clicks did not stick');
+        expect(SC.ambience.channels().fire.on && SC.ambience.channels().chatter.vol === 0.3, 'ambience not told');
+        expect(st() && st().fire.on === true && st().chatter.vol === 0.3, 'not saved');
+        T.render();
+        if (h === 'funmixer') {
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+          log('escape closes', p.hidden, 'expanded', btn.getAttribute('aria-expanded'));
+          expect(p.hidden, 'Escape did not close the mixer');
+          SC.store.setRaw('studycafe.v2.pref', JSON.stringify({ pomo: false, rain: true })); S._load();   // saved choices win over the old pref now
+          log('reload', JSON.stringify(S.get()));
+          expect(S.get().fire.on && S.get().chatter.vol === 0.3, 'saved sounds not loaded');
+          btn.click(); T.render();                         // leave it open for the screenshot
+        } else {
+          SC.ambience.start();                             // as after a click: the audio graph exists
+          try { SC.world.season = 'winter'; } catch (e) { /* */ }
+          document.dispatchEvent(new CustomEvent('cafe:season', { detail: { season: 'winter' } }));
+          const nm = () => p.querySelector('.snd-name').textContent;
+          log('winter', SC.ambience.season, nm(), JSON.stringify(SC.ambience.state()));
+          expect(SC.ambience.season === 'winter' && nm() === 'Winter wind' && SC.ambience.state().wind, 'no winter wind');
+          try { SC.world.season = 'none'; } catch (e) { /* */ }
+          document.dispatchEvent(new CustomEvent('cafe:season', { detail: { season: 'none' } }));
+          log('none', SC.ambience.season, nm());
+          expect(SC.ambience.season === 'none' && nm() === 'Rain', 'rain did not come back');
+        }
+      }
       T.render(); T.render();
       log(fails ? 'fun-failed ' + fails : 'fun-ok ' + h);
     } catch (e) { console.error('DRIVE fail ' + (e && e.stack || e)); }

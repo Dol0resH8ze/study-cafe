@@ -66,10 +66,119 @@ window.SC = window.SC || {};
   }
   if (SC.arcade && typeof SC.arcade.on === 'function') SC.arcade.on(onArcade);
 
+  /* ================================ sound mixer ================================ */
+  // The sound button by the zoom keys opens a small mixer: rain (a soft winter wind while the winter decorations
+  // are up), fireplace and cafe chatter, each on or off with its own volume. Saved in SC.store (studycafe.v5.sounds).
+  const K_SND = 'studycafe.v5.sounds';
+  const SND = [['rain', 'Rain'], ['fire', 'Fireplace'], ['chatter', 'Cafe chatter']];
+  const snd = { rain: { on: true, vol: 0.55 }, fire: { on: false, vol: 0.5 }, chatter: { on: false, vol: 0.5 } };
+  const mixer = { el: null, btn: null, rows: {} };
+  const amb = () => (SC.ambience && typeof SC.ambience.setChannel === 'function' ? SC.ambience : null);
+  const sndOn = () => SND.some(([k]) => snd[k].on);
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const winterNow = () => !!(SC.world && SC.world.season === 'winter');
+  function loadSounds() {
+    const st = SC.store;
+    let o = null;
+    try { o = st ? st.get(K_SND, null) : null; } catch (e) { o = null; }
+    if (!o || typeof o !== 'object') {                      // the first time: keep the old rain on/off choice
+      let rain = true;
+      try { const p = JSON.parse((st ? st.getRaw('studycafe.v2.pref') : window.localStorage.getItem('studycafe.v2.pref')) || 'null'); if (p && p.rain === false) rain = false; } catch (e) { /* */ }
+      o = { rain: { on: rain } };
+    }
+    for (const [k] of SND) {
+      const c = o[k];
+      if (!c || typeof c !== 'object') continue;
+      if (typeof c.on === 'boolean') snd[k].on = c.on;
+      if (c.vol != null && isFinite(+c.vol)) snd[k].vol = clamp(+c.vol, 0, 1);
+    }
+  }
+  function saveSounds() {
+    const o = {}; for (const [k] of SND) o[k] = { on: snd[k].on, vol: Math.round(snd[k].vol * 100) / 100 };
+    try { if (SC.store) SC.store.set(K_SND, o); } catch (e) { /* */ }
+  }
+  function pushSounds() { const a = amb(); if (a) for (const [k] of SND) a.setChannel(k, snd[k].on, snd[k].vol); }
+  function syncMixer() {
+    const b = mixer.btn, open = !!(mixer.el && !mixer.el.hidden);
+    if (b) {
+      b.classList.toggle('off', !sndOn()); b.title = 'Sounds';
+      b.setAttribute('aria-label', 'Sounds: rain, fireplace and cafe chatter'); b.setAttribute('aria-expanded', open ? 'true' : 'false'); b.removeAttribute('aria-pressed');
+    }
+    for (const [k, name] of SND) {
+      const r = mixer.rows[k]; if (!r) continue;
+      const nm = k === 'rain' && winterNow() ? 'Winter wind' : name;
+      r.name.textContent = nm; r.range.setAttribute('aria-label', nm + ' volume');
+      r.cb.checked = snd[k].on; r.range.value = String(Math.round(snd[k].vol * 100)); r.row.classList.toggle('off', !snd[k].on);
+    }
+  }
+  function buildMixer() {
+    if (mixer.el) return mixer.el;
+    const m = mixer.el = el('div', 'snd-mix'); m.id = 'sndMix'; m.hidden = true; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', 'Sounds');
+    const head = el('div', 'snd-h'), x = el('button', 'snd-x', '×');
+    x.type = 'button'; x.setAttribute('aria-label', 'Close sounds'); x.addEventListener('click', () => closeMixer(true));
+    head.append(el('h3', '', 'Sounds'), x); m.append(head);
+    for (const [k, name] of SND) {
+      const row = el('div', 'snd-row'), lab = el('label', 'snd-tg'), cb = el('input'), nm = el('span', 'snd-name', name), range = el('input');
+      cb.type = 'checkbox'; range.type = 'range'; range.min = '0'; range.max = '100'; range.step = '1';
+      lab.append(cb, el('span', 'snd-sw'), nm); row.append(lab, range); m.append(row);
+      cb.addEventListener('change', () => { snd[k].on = cb.checked; pushSounds(); if (cb.checked && amb()) amb().start(); saveSounds(); syncMixer(); });
+      range.addEventListener('input', () => {
+        snd[k].vol = clamp(+range.value / 100, 0, 1);
+        if (!snd[k].on && snd[k].vol > 0) { snd[k].on = true; if (amb()) amb().start(); syncMixer(); }   // moving a slider turns it on
+        pushSounds();
+      });
+      range.addEventListener('change', saveSounds);
+      mixer.rows[k] = { row, cb, range, name: nm };
+    }
+    m.append(el('p', 'snd-note', 'Just the cafe, never music.'));
+    document.body.append(m);
+    m.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeMixer(true); } });
+    document.addEventListener('pointerdown', (ev) => {
+      if (mixer.el && !mixer.el.hidden && !mixer.el.contains(ev.target) && !(mixer.btn && mixer.btn.contains(ev.target))) closeMixer(false);
+    }, true);
+    window.addEventListener('resize', () => { if (mixer.el && !mixer.el.hidden) placeMixer(); });
+    return m;
+  }
+  function placeMixer() {                                   // beside the button if there is room, else above it
+    const b = mixer.btn, m = mixer.el; if (!b || !m) return;
+    const r = b.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+    let x, y;
+    if (r.left < vw / 2 && r.right + 8 + w <= vw - 6) { x = r.right + 8; y = r.bottom - h; } else { x = r.right - w; y = r.top - 8 - h; }
+    m.style.left = Math.round(clamp(x, 6, Math.max(6, vw - w - 6))) + 'px'; m.style.top = Math.round(clamp(y, 6, Math.max(6, vh - h - 6))) + 'px';
+  }
+  function openMixer() {
+    buildMixer(); mixer.el.hidden = false; syncMixer(); placeMixer();
+    const f = mixer.el.querySelector('input'); if (f) { try { f.focus({ preventScroll: true }); } catch (e) { /* */ } }
+  }
+  function closeMixer(focusBtn) {
+    if (!mixer.el || mixer.el.hidden) return false;
+    mixer.el.hidden = true; syncMixer();
+    if (focusBtn && mixer.btn) { try { mixer.btn.focus({ preventScroll: true }); } catch (e) { /* */ } }
+    return true;
+  }
+  function setupSound(b) {
+    if (!b || !amb()) return false;
+    mixer.btn = b; b.setAttribute('aria-haspopup', 'dialog');
+    b.onclick = (ev) => { if (ev) ev.preventDefault(); if (mixer.el && !mixer.el.hidden) closeMixer(false); else openMixer(); };
+    loadSounds(); amb().setSeason(winterNow() ? 'winter' : 'none'); pushSounds(); syncMixer();
+    const kick = () => { if (sndOn() && amb()) amb().start(); };   // browsers only allow sound after a click or a key
+    window.addEventListener('pointerdown', kick, true); window.addEventListener('keydown', kick, true);
+    return true;
+  }
+  document.addEventListener('cafe:season', (ev) => {
+    const s = ev && ev.detail && ev.detail.season === 'winter' ? 'winter' : 'none';
+    if (amb()) amb().setSeason(s);
+    syncMixer();
+  });
+
   /* ================================ module ================================ */
   SC.fun = SC.fun || {};
   SC.fun.board = board;
+  SC.fun.sounds = { get: () => JSON.parse(JSON.stringify(snd)), open: openMixer, close: () => closeMixer(false), get panel() { return mixer.el; },
+    _load() { loadSounds(); pushSounds(); syncMixer(); } };
   SC.mods.add('fun', {
     init(a) { api = a; },
+    soundButton(b) { return setupSound(b); },
+    escape() { return closeMixer(true); },
   });
 })(window.SC);
