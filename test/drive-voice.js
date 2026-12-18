@@ -44,6 +44,16 @@
     for (const p of list) { let n = 0; for (const q of list) if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 9) n++; if (n > bn) { bn = n; best = p; } }
     return best;
   }
+  function longest() {                      // the loud room with the longest stretch, and one end of it
+    let best = null;
+    for (const z of ['cafe', 'lobby', 'garden', 'arcade', 'tabletop', 'hall', 'board']) {
+      const L = tiles(z); if (!L.length) continue;
+      const far = (p) => L.reduce((a, q) => (Math.hypot(q[0] - p[0], q[1] - p[1]) > Math.hypot(a[0] - p[0], a[1] - p[1]) ? q : a), p);
+      const a = far(L[0]), d = Math.hypot(far(a)[0] - a[0], far(a)[1] - a[1]);
+      if (!best || d > best.d) best = { z, L, a, d };
+    }
+    return best;
+  }
   function clearPeers() { for (const e of [...T.ents.values()]) if (e.kind === 'peer') T.peerLeave(e.id); for (const e of [...T.ents.values()]) if (e.kind === 'peer' || e.kind === 'ghost') T.ents.delete(e.id); }
 
   /* ---------------------------------------------------------------- #voice */
@@ -97,8 +107,9 @@
     setup({ now: () => fakeNow });
     await SC.voice.join();
     clearPeers();
-    const cafe = tiles('cafe'), lib = tiles('library'), me = T.me;
-    const c0 = centre(cafe); place(me, c0[0], c0[1]);
+    const big = longest(), cafe = big.L, lib = tiles('library'), me = T.me, ZN = big.z;
+    log('room', ZN, 'stretch', +big.d.toFixed(1));
+    const c0 = big.a; place(me, c0[0], c0[1]);
     const aud = (p) => VT.audibility(c0[0], c0[1], p[0], p[1]);
     const near = at(cafe, c0[0], c0[1], 2), mid = at(cafe, c0[0], c0[1], 6), edge = at(cafe, c0[0], c0[1], 8.6);
     const far = at(cafe, c0[0], c0[1], 14);
@@ -109,7 +120,7 @@
     let other = null, od = 1e9;
     for (let i = 0; i < A.MW; i++) for (let j = 0; j < A.MH; j++) {
       const x = i + 0.5, y = j + 0.5, d = Math.hypot(x - c0[0], y - c0[1]);
-      if (A.walk(i, j) && A.zoneAt(x, y).id !== 'cafe' && d < od) { od = d; other = [x, y]; }
+      if (A.walk(i, j) && A.zoneAt(x, y).id !== ZN && d < od) { od = d; other = [x, y]; }
     }
     check('otherRoomSilent', other && od < 9 && aud(other) === 0, [other, od]);
     // the library only carries a whisper
@@ -173,7 +184,7 @@
     T.setMode('chill', true); T.step(1 / 30, 1); VT.tick();
     check('chillReconnects', VT.conns.size === 1);
     // an offer from someone out of range is turned down; from someone in range it is answered
-    peer('peer-x', ...pFar);
+    peer('peer-x', ...at(cafe, c0[0], c0[1], 16, used));
     VT.onSignal({ v: 1, fr: 'peer-x', to: T.myPeer, sid: 'abc', t: 'desc', desc: { type: 'offer', sdp: 'v=0' } });
     check('refusesFarOffer', !VT.conns.has('peer-x') && sent.some((m) => m.to === 'peer-x' && m.t === 'bye'));
     VT.onSignal({ v: 1, fr: 'bad id!', to: T.myPeer, sid: 'abc', t: 'desc', desc: { type: 'offer', sdp: 'v=0' } });
@@ -226,8 +237,8 @@
     V.micLvl = 0.1;
     const mm = VT.markerOf(me), ml = VT.markerOf(lena), ms = VT.markerOf(sam);
     check('markers', mm && mm.speaking && ml && ml.speaking && ms === null, [mm, ml, ms]);
-    T.setZoom && T.setZoom(3);
-    T.render();
+    T.setZoom(3); T.skip(2);                  // let the camera catch up, then freeze the levels for the screenshot
+    c.up = true; c.aud = 1; c.lvl = 0.08; V.micLvl = 0.1; T.render();
   }
 
   (async () => {
