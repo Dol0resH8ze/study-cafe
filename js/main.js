@@ -1405,7 +1405,7 @@ window.SC = window.SC || {};
   function renderWho(force) {
     const arr = people();
     const rows = arr.map((e) => { const st = statusOf(e); return [e, st, rankOf(e.fm || 0)]; });
-    const key = rows.map(([e, st, r]) => e.id + st[0] + e.name + e.mode + r + (e.wk || 0) + '.' + (e === me ? curStreak() : e.sk || 0) + (dm.convs.has(e.id) ? dm.convs.get(e.id).unread : '-')).join('|') + mode;
+    const key = rows.map(([e, st, r]) => e.id + st[0] + e.name + e.mode + r + (e.wk || 0) + '.' + (e === me ? curStreak() : e.sk || 0) + (dm.convs.has(e.id) ? dm.convs.get(e.id).unread : '-')).join('|') + mode + (modsFirst('boardKey') || '');
     if (key !== whoKey || force) {
       whoKey = key;
       const ul = $('who'); ul.textContent = '';
@@ -1435,11 +1435,11 @@ window.SC = window.SC || {};
       $('hereN').textContent = String(n); $('tabN').textContent = String(n);
       // leaderboard
       const ol = $('board'); ol.textContent = '';
-      const ranked = rows.slice().sort((a, b) => (b[0].wk || 0) - (a[0].wk || 0) || (b[0].fm || 0) - (a[0].fm || 0));
+      const ranked = rows.concat(modsFirst('boardRows', rows) || []).sort((a, b) => (b[0].wk || 0) - (a[0].wk || 0) || (b[0].fm || 0) - (a[0].fm || 0));
       const topN = ranked.slice(0, 5); const mi = ranked.findIndex((x) => x[0] === me);
       if (mi >= 5) topN[4] = ranked[mi];
       for (const [e, , r] of topN) {
-        const li = document.createElement('li'); if (e === me) li.className = 'me';
+        const li = document.createElement('li'); if (e === me) li.className = 'me'; else if (e.away) li.className = 'away';
         li.dataset.pos = String(ranked.findIndex((x) => x[0] === e) + 1);
         const pip = document.createElement('i'); pip.className = 'pip'; pip.style.background = RANKS[r].c; pip.title = RANKS[r].n;
         const b = document.createElement('b'); b.textContent = e.name + (e.kind === 'bot' ? ' (demo)' : '');
@@ -1981,6 +1981,7 @@ window.SC = window.SC || {};
     }
     if (wb.mine.length > 300) wb.mine.splice(0, wb.mine.length - 300);
     wb.dirty = true; pushPresence(true);
+    mods('wbStroke', made);                 // account.js saves a signed-in player's strokes
     return made;
   }
   function wbPresence() {                   // newest strokes that fit the budget; older ones stay with whoever has them
@@ -2003,7 +2004,7 @@ window.SC = window.SC || {};
     const ep = clamp(Math.floor(num(w[0], 0)), 0, 1e6), k = clamp(Math.floor(num(w[1], 0)), 0, 1e9), lo = clamp(Math.floor(num(w[2], 0)), 0, 1e9);
     if (ep > wb.e) {
       wbEpoch(ep);
-      if (e.seenFirst) { addLog('', e.name + ' wiped the whiteboard clean.', { sys: true }); if (wbOpen()) toast(e.name + ' wiped the whiteboard.'); }
+      if (e.seenFirst) { addLog('', e.name + ' wiped the whiteboard clean.', { sys: true }); if (wbOpen()) toast(e.name + ' wiped the whiteboard.'); mods('wbWipe', e); }
       pushPresence(true);
     }
     if (ep < wb.e) return;                  // they have not seen the wipe yet
@@ -2103,13 +2104,13 @@ window.SC = window.SC || {};
     });
     for (const b of $('wbSize').children) b.onclick = () => { wb.size = +b.dataset.s === 2 ? 2 : 1; wbTools(); };
     $('wbUndo').onclick = () => {
-      for (let k = wb.mine.length - 1; k >= 0; k--) if (wb.mine[k].id >= wb.lo) { wb.mine.splice(k, 1); break; }
+      for (let k = wb.mine.length - 1; k >= 0; k--) if (wb.mine[k].id >= wb.lo) { mods('wbUndo', wb.mine.splice(k, 1)[0]); break; }
       wb.dirty = true; pushPresence(true);
     };
-    $('wbMine').onclick = () => { wb.k = wb.next; wb.mine = []; wb.dirty = true; pushPresence(true); toast('Your drawings are off the board.'); };
+    $('wbMine').onclick = () => { wb.k = wb.next; wb.mine = []; wb.dirty = true; pushPresence(true); mods('wbMine'); toast('Your drawings are off the board.'); };
     $('wbAll').onclick = () => {
       if (!(wb.wipeArm && clock < wb.wipeArm)) { wbArmWipe(true); return; }
-      wbArmWipe(false); wbEpoch(wb.e + 1); pushPresence(true);
+      wbArmWipe(false); wbEpoch(wb.e + 1); pushPresence(true); mods('wbWipe', me);
       addLog('', 'You wiped the whiteboard clean.', { sys: true }); toast('Board wiped for everyone.');
     };
     $('wbX').onclick = closeBoard;
@@ -2591,6 +2592,7 @@ window.SC = window.SC || {};
     get x0() { return x0; }, get y0() { return y0; }, get dS() { return dS; }, get dpr() { return dpr; }, get zoom() { return zoom; },
     toScr: (wx, wy) => toScr(wx, wy), screenToWorldPx: (cx, cy) => screenToWorldPx(cx, cy), pxBox, bubble, isMobile: () => isMobile(),
     PXF, BODYF, reduceMotion, $, clamp, warn,
+    get wb() { return wb; }, wbEncode, wbDecode,    // whiteboard state + stroke codec (account.js saves strokes)
   };
 
   /* ================================ public + test hook ================================ */
