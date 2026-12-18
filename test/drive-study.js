@@ -3,7 +3,7 @@
    each logs DRIVE lines and ends with "DRIVE study-ok <name>". */
 (function () {
   'use strict';
-  const NAMES = ['studytodo', 'studypeer', 'studygoal', 'studytable', 'studyjoin', 'studytab', 'studywinter', 'studytree', 'studysky'];
+  const NAMES = ['studytodo', 'studypeer', 'studygoal', 'studytable', 'studyjoin', 'studytab', 'studywinter', 'studytree', 'studysky', 'studysaved'];
   const h = (location.hash || '').slice(1);
   if (NAMES.indexOf(h) < 0) return;
   const T = SC.main._test, A = SC.main.api, S = SC.study;
@@ -19,6 +19,16 @@
   const cafeTable = () => [...S.tables().values()].find((t) => t.seats.length === 2 && A.zoneId(t.seats[0]) === 'cafe' && t.seats.every((s) => !A.seatUser(s, null)));
   const sitAt = (s) => { T.sit(s); return waitFor(() => me().pose === 'sit' && me().seat === s, 40); };
   try {
+    if (h === 'studysaved') {                 // winter saved last time: it is back after a reload, and listeners hear about it
+      if (!sessionStorage.getItem('stSaved')) { sessionStorage.setItem('stSaved', '1'); SC.store.set('studycafe.v5.season', 'winter'); location.reload(); return; }
+      const ev = []; document.addEventListener('cafe:season', (e) => ev.push(e.detail.season));
+      setTimeout(() => {
+        log('after reload', SC.world.season, 'event', ev, 'button', $('winterBtn').getAttribute('aria-pressed'));
+        expect(SC.world.season === 'winter' && $('winterBtn').getAttribute('aria-pressed') === 'true', 'saved winter');
+        SC.world.setSeason('none'); sessionStorage.removeItem('stSaved'); log('study-ok', h);
+      }, 0);
+      return;
+    }
     localStorage.removeItem('studycafe.v5.todo'); localStorage.removeItem('studycafe.v5.goal');
     if (h === 'studytodo' || h === 'studytab') {
       T.setTab('rank'); window.dispatchEvent(new KeyboardEvent('keydown', { key: 't' }));

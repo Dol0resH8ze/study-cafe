@@ -1912,7 +1912,10 @@ window.SC = window.SC || {};
   let SEASON = 'none', seasonRead = false, seasonHooked = false, treeAt = null;
   const storedSeason = () => { try { return SC.store && SC.store.get(K_SEASON, 'none') === 'winter' ? 'winter' : 'none'; } catch (e) { return 'none'; } };
   function readSeason() {
-    if (!seasonRead && SC.store) { seasonRead = true; SEASON = storedSeason(); }
+    if (!seasonRead && SC.store) {
+      seasonRead = true; SEASON = storedSeason();
+      if (SEASON === 'winter') setTimeout(() => { try { document.dispatchEvent(new CustomEvent('cafe:season', { detail: { season: SEASON } })); } catch (e) { /* */ } }, 0);   // let listeners know the saved season
+    }
     if (!seasonHooked && SC.store && typeof SC.store.onChange === 'function') {
       seasonHooked = true;
       SC.store.onChange((k) => { if (!k || k === K_SEASON) { const v = storedSeason(); if (v !== SEASON) applySeason(v); } });
