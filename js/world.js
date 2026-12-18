@@ -210,6 +210,7 @@ window.SC = window.SC || {};
   // the stairwell comes up in the north-east corner; you step off it facing the table
   at('stairs', 12, 1, { h: 3, dd: 2 });
   inter('stairs', 'Stairs down', AX0 + 12, AY0 + 3, [AX0 + 12, AY0 + 4]);
+  for (const v of [2, 1]) inter('stairs', 'Stairs down', AX0 + 12, AY0 + v, [AX0 + 11, AY0 + v]);
   // the gable end: bookshelves either side of the round window, a lamp below it
   at('plant', 0, 1, { v: 0 }); at('shelf', 0, 2, { f: 'E', v: 71 }); at('sidetable', 0, 3, { lamp: true }); at('shelf', 0, 4, { f: 'E', v: 72 });
   at('crate', 0, 5, { v: 1 }); at('trunk', 0, 6, { v: 2, f: 'E' }); at('plantTall', 0, 7, { v: 2 }); at('plant', 0, 8, { v: 1 });
