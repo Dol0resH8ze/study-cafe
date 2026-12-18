@@ -414,11 +414,16 @@ window.SC = window.SC || {};
   if (net) {
     try {
       store.hold();
-      net.client().then((c) => { const h = c && c.rest && c.rest.headers; const v = h && (typeof h.get === 'function' ? h.get('X-Client-Info') : h['X-Client-Info']); if (v) clientInfo = String(v).slice(0, 80); }, () => {});
+      const lib = net.client();
+      lib.then((c) => { const h = c && c.rest && c.rest.headers; const v = h && (typeof h.get === 'function' ? h.get('X-Client-Info') : h['X-Client-Info']); if (v) clientInfo = String(v).slice(0, 80); }, () => {});
       const s = readSession();
       if (s) resume(s).catch(() => { closeLogin(); store.release(); });
       else if (dev.get(K_GUEST)) store.release();
-      else showLogin({});
+      else {
+        showLogin({});
+        // no connection at all (supabase-js can't even load): just play, as a guest, like the cafe without Supabase
+        lib.catch(() => { if (ov && !ov.hidden && store.isReady === false && !ov.querySelector('#acctGo').disabled) { closeLogin(); pendingNote = 'You are offline, so you are playing as a guest on this device.'; store.release(); } });
+      }
     } catch (e) { SC.mods.warn('account.boot', e); store.release(); }
   }
 
