@@ -298,7 +298,7 @@ window.SC = window.SC || {};
   let slBusy = false, slTimer = 0;
   function sleepersSoon(ms) { if (!net || !api) return; clearTimeout(slTimer); slTimer = setTimeout(refreshSleepers, ms); }
   async function refreshSleepers() {
-    if (!net || !api || slBusy) return;
+    if (!api || slBusy) return;
     slBusy = true;
     try { placeSleepers(await cloud.sleepers()); } catch (e) { SC.mods.warn('account.sleepers', e); }
     slBusy = false;
@@ -326,16 +326,17 @@ window.SC = window.SC || {};
   /* ------------------------------------------------------------------ weekly board: the whole class */
   let week = [], weekKey = '', wkBusy = false;
   async function refreshWeek() {
-    if (!net || !api || wkBusy) return;
+    if (!api || wkBusy) return;
     wkBusy = true;
-    try {
-      const rows = await cloud.weekly();
-      week = rows; weekKey = rows.map((w) => w.uid + ':' + w.minutes).join(',');
-      for (const e of api.ents.values()) if (e.uid && e.kind === 'ghost') { const w = rows.find((x) => x.uid === e.uid); if (w) { e.wk = w.minutes; e.fm = e.fm || w.fm; } }
-      const h = document.getElementById('boardH'); const sm = h && h.querySelector('small');
-      if (sm) sm.textContent = rows.length ? '· class and people here' : '· people here';
-    } catch (e) { SC.mods.warn('account.weekly', e); }
+    try { useWeek(await cloud.weekly()); } catch (e) { SC.mods.warn('account.weekly', e); }
     wkBusy = false;
+  }
+  function useWeek(rows) {
+    week = Array.isArray(rows) ? rows : [];
+    weekKey = week.map((w) => w.uid + ':' + w.minutes).join(',');
+    for (const e of api.ents.values()) if (e.uid && e.kind === 'ghost') { const w = week.find((x) => x.uid === e.uid); if (w) { e.wk = w.minutes; e.fm = e.fm || w.fm; } }
+    const h = document.getElementById('boardH'), sm = h && h.querySelector('small');
+    if (sm) sm.textContent = week.length ? '· class and people here' : '· people here';
   }
 
   /* ------------------------------------------------------------------ saved whiteboard */
@@ -368,6 +369,9 @@ window.SC = window.SC || {};
     const r = await cloud.boardLoad(board());
     if (n !== wbs.loads) return;            // a wipe happened meanwhile
     if (!r) { if ((tries || 0) < 4) setTimeout(() => wbLoad((tries || 0) + 1), 20000); return; }
+    wbApply(r);
+  }
+  function wbApply(r) {                     // r = { epoch, strokes } from the database
     wbs.epoch = r.epoch; wbs.saved.clear();
     for (const s of r.strokes) {
       const cs = s.cs | 0; if (cs < 0 || cs > 13) continue;
@@ -520,7 +524,7 @@ window.SC = window.SC || {};
     get mode() { return store.mode; },
     showLogin: (o) => { inGame = !!api; showLogin(o || {}); },
     refreshSleepers, refreshWeek, placeSleepers, heartbeat, wbLoad, signOut,
-    _wb: wbs,
+    _wb: wbs, _wbApply: (r) => wbApply(r), _useWeek: (rows) => useWeek(rows),
   };
   void tHeart; void tSleep; void tWeek;
 })(window.SC);
