@@ -111,13 +111,14 @@ window.SC = window.SC || {};
   }
 
   /* ---------------------------------------------------------------- public API */
-  let holdP = null, holdR = null;
+  let holdP = null, holdR = null, closed = false;
   SC.store = {
     isReady: true,
     mode: 'guest',
     getRaw(k) { k = String(k); if (acct) return acct.data.has(k) ? acct.data.get(k) : null; return ls.get(k); },
     setRaw(k, v) {
       k = String(k); v = String(v);
+      if (closed) return;
       if (acct) { if (acct.data.get(k) !== v) { acct.data.set(k, v); changed(k); } } else ls.set(k, v);
       notify(k);
     },
@@ -125,6 +126,7 @@ window.SC = window.SC || {};
     set(k, v) { this.setRaw(k, JSON.stringify(v)); },
     remove(k) {
       k = String(k);
+      if (closed) return;
       if (acct) { if (acct.data.has(k)) { acct.data.delete(k); changed(k); } } else ls.del(k);
       notify(k);
     },
@@ -187,9 +189,15 @@ window.SC = window.SC || {};
     },
     resume() { if (acct && acct.stopped !== 'signed_out') { acct.stopped = false; schedule(500); } },
     syncState() { return acct ? { uid: acct.uid, unsaved: acct.dirty.size + acct.inflight.size, saving: !!acct.busy, error: acct.lastError, stopped: acct.stopped || '', rev: acct.rev } : null; },
-    signOut() {                             // back to guest data (the page reloads right after this)
-      if (acct) { persist(true); if (acct.timer) clearTimeout(acct.timer); }
-      acct = null; this.mode = 'guest';
+    // signing out: the page reloads right after this, so later writes (main.js saves as the page unloads) are dropped
+    // instead of landing in this device's guest data. forget = also delete this device's copy of the account.
+    signOut(forget) {
+      if (acct) {
+        if (acct.timer) clearTimeout(acct.timer);
+        if (cacheT) { clearTimeout(cacheT); cacheT = 0; }
+        if (forget) ls.del(cacheKey(acct.uid)); else persist(true);
+      }
+      acct = null; closed = true; this.mode = 'guest';
     },
     _cacheKey: cacheKey,
   };

@@ -137,10 +137,10 @@ window.SC = window.SC || {};
     if (s) {
       await Promise.race([heartbeat(true), wait(3000)]);
       await Promise.race([rpc('cafe_logout', { p_token: s.t }, 4000), wait(4000)]);
-      const st = store.syncState();
-      if (st && !st.unsaved) dev.remove(store._cacheKey(s.id));     // nothing waiting to sync: no copy left behind
     }
-    store.signOut(); writeSession(null); dev.remove(K_GUEST);
+    const st = store.syncState();
+    store.signOut(!!(st && !st.unsaved));   // nothing waiting to sync: no copy of the account left on this device
+    writeSession(null); dev.remove(K_GUEST);
     location.reload();
   }
   function syncError(code, fails) {
