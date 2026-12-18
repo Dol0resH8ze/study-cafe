@@ -232,7 +232,7 @@ window.SC = window.SC || {};
     return (pc.candles = out);
   }
   function tickPower() {
-    const now = Date.now(), out = powerOut(now), t = nowClock(), a = A();
+    const now = Date.now(), out = powerOut(now), t = nowClock(), a0 = A(), a = a0 && a0.me ? a0 : null;   // quiet until you are in
     // the lights change at most once every few seconds, whatever classmates send (no strobing)
     if (out !== pc.was && (pc.mine || t - pc.lastT >= 6 || t < pc.lastT)) {
       pc.was = out; pc.lastT = t; pc.mine = false;
@@ -248,7 +248,7 @@ window.SC = window.SC || {};
         if (a) { a.toast(line, 'good'); a.addLog('', pc.fixBy && pc.fixBy !== 'you' ? pc.fixBy + ' fixed the power.' : 'The lights are back on.', { sys: true }); }
         pc.by = ''; pc.fixBy = '';
       }
-      if (a && a.pushPresence) a.pushPresence(true);
+      if (a0 && a0.pushPresence) a0.pushPresence(true);
     }
     if (out && t >= pc.thunderAt) {                   // far-off thunder now and then, a faint flash first
       pc.flashAt = t; setTimeout(() => sfx('thunder', 0.55 + Math.random() * 0.3, -0.4 + Math.random() * 0.8), 900 + Math.random() * 1400);
