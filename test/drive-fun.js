@@ -2,7 +2,7 @@
    Run one with test/tools/drive.sh <name> /tmp/out.png; each logs DRIVE lines and ends with "DRIVE fun-ok <name>". */
 (function () {
   'use strict';
-  const NAMES = ['funscores', 'funguest', 'funsigned', 'funmixer', 'funwinter', 'funpower', 'funpower4', 'funpowerpeer', 'funpowerfix', 'funpowersched'];
+  const NAMES = ['funcabs', 'funscores', 'funguest', 'funsigned', 'funmixer', 'funwinter', 'funpower', 'funpower4', 'funpowerpeer', 'funpowerfix', 'funpowersched'];
   const h = (location.hash || '').slice(1);
   if (NAMES.indexOf(h) < 0) return;
   const T = SC.main._test, A = SC.main.api, AT = SC.arcade && SC.arcade._test;
@@ -44,6 +44,12 @@
 
   (async () => {
     try {
+      if (h === 'funcabs') {                         // the cabinets in the gaming room, with the new games' screens
+        T.walkTo(21, 21); waitFor(() => !me().path.length, 60); T.setZoom(4); T.skip(0.5);
+        const cabs = A.inters().filter((it) => it.kind === 'arcade');
+        log('cabinets', cabs.map((it) => it.label).join(', '));
+        expect(cabs.length === 7 && new Set(cabs.map((it) => it.game)).size === 6, 'six games on seven cabinets');
+      }
       if (h === 'funscores' || h === 'funguest' || h === 'funsigned') {
         if (h === 'funguest') fakeNet(classRows('cab-23-19', 'stack'));
         if (h === 'funsigned') { fakeNet(classRows('cab-23-19', 'stack')); SC.cloud._setSession('tok', { id: 'abc123', name: 'Alex' }); }

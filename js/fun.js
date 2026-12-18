@@ -376,6 +376,40 @@ window.SC = window.SC || {};
   }
   Object.defineProperty(SC.fun, 'powerOut', { get: () => powerOut(), enumerable: true, configurable: true });
   SC.fun.power = { cut: () => setOut(true, ''), fix: () => setOut(false), flip: flipLever, state: () => ({ out: powerOut(), start: startOf(Date.now()), fix: pc.fix, sched: schedAt(Date.now()), dark: darkness(), lever: pc.lever, candles: candleSpots().length }), schedAt, fuseBox, item: FUSE_ITEM, _pc: pc };
+  /* ---- arcade cabinet screens: little attract loops for the new games (world.js knows the first three), and
+     dark screens while the power is out. The screen sits on the cabinet's front face, like world.js screenArt. */
+  const NEW_ART = { stack: 1, drip: 1, hop: 1 };
+  let cabs = null;
+  function cabinetList() {
+    if (cabs) return cabs;
+    const a = A(); cabs = [];
+    if (a) for (const it of a.inters()) if (it && it.kind === 'arcade' && isFinite(it.i) && isFinite(it.j)) cabs.push({ i: it.i, j: it.j, game: String(it.game || ''), E: !!(it.approach && it.approach[0] > it.i) });
+    return cabs;
+  }
+  function drawScreen(c, cb, fr, dark) {
+    const f = (u0, u1, v0, v1, col) => {               // u across the screen, v from its bottom (0) to its top (1)
+      const a0 = 0.22 + 0.56 * u0, a1 = 0.22 + 0.56 * u1, z0 = 31 + 17 * v0, z1 = 31 + 17 * v1;
+      const P = cb.E ? [F_(cb.i + 0.8, cb.j + a0, z0), F_(cb.i + 0.8, cb.j + a1, z0), F_(cb.i + 0.8, cb.j + a1, z1), F_(cb.i + 0.8, cb.j + a0, z1)]
+        : [F_(cb.i + a0, cb.j + 0.8, z0), F_(cb.i + a1, cb.j + 0.8, z0), F_(cb.i + a1, cb.j + 0.8, z1), F_(cb.i + a0, cb.j + 0.8, z1)];
+      c.fillStyle = col; quad(c, P);
+    };
+    if (dark) { f(0, 1, 0, 1, '#060508'); f(0.12, 0.3, 0.55, 0.88, 'rgba(255,255,255,0.05)'); return; }
+    if (cb.game === 'stack') {                         // Layer Cake: a cake on its stand and a layer sliding over it
+      f(0, 1, 0, 1, '#1a1410'); f(0.12, 0.88, 0.04, 0.1, '#f6ead8');
+      [['#e8c27a', 0.24, 0.76], ['#7a4a2e', 0.27, 0.73], ['#e89aa6', 0.3, 0.7], ['#a8c47a', 0.32, 0.68]].forEach(([col, u0, u1], k) => f(u0, u1, 0.1 + k * 0.13, 0.22 + k * 0.13, col));
+      const sx = [0.04, 0.3, 0.58, 0.3][fr]; f(sx, sx + 0.36, 0.72, 0.84, '#d69a4a');
+    } else if (cb.game === 'drip') {                   // Drip Drop: a leaky pipe, falling drips, a glass sliding under them
+      f(0, 1, 0, 1, '#140c08'); f(0, 1, 0.84, 0.95, '#8a5a3a');
+      const y1 = [0.7, 0.52, 0.34, 0.16][fr], y2 = [0.3, 0.74, 0.56, 0.4][fr];
+      f(0.3, 0.38, y1, y1 + 0.09, '#6b3b22'); f(0.64, 0.72, y2, y2 + 0.09, fr === 1 ? '#bfe0f0' : '#6b3b22');
+      const gx = [0.2, 0.26, 0.3, 0.24][fr]; f(gx, gx + 0.24, 0.04, 0.3, '#d8e6ee'); f(gx + 0.04, gx + 0.2, 0.07, 0.17, '#6b3b22');
+    } else if (cb.game === 'hop') {                    // Marshmallow Hop: saucers in the night sky and a bouncing marshmallow
+      f(0, 1, 0, 1, '#0e0b1e'); f(0.8, 0.84, 0.86, 0.9, '#9a98c8'); f(0.12, 0.15, 0.6, 0.64, '#4a4870');
+      f(0.08, 0.36, 0.16, 0.21, '#e6dcc8'); f(0.56, 0.86, 0.42, 0.47, '#e6dcc8'); f(0.2, 0.46, 0.68, 0.73, '#e89aa6');
+      const my = [0.22, 0.4, 0.5, 0.36][fr], mx = [0.16, 0.24, 0.34, 0.44][fr]; f(mx, mx + 0.12, my, my + 0.13, '#fff4f0');
+    } else return;
+    f(0, 1, 0.92, 1, 'rgba(255,255,255,0.06)');
+  }
   function goFuse() {
     const a = A(), me = a && a.me; if (!a || !me) return;
     const [i, j] = FUSE_ITEM.approach;
@@ -398,7 +432,8 @@ window.SC = window.SC || {};
     drawables(list) {
       if (!groundView()) return;
       if (pc.show > 0.01) list.push({ d: FUSE.i + FUSE.j + 1.05, layer: 2, draw: drawFuse });
-      const t = nowClock();
+      const t = nowClock(), dark = pc.was || darkness() > 0.5, fr = Math.floor(t * 1000 / 420) % 4;
+      for (const cb of cabinetList()) if (dark || NEW_ART[cb.game]) list.push({ d: cb.i + cb.j + 1.01, layer: 1, draw: (c) => drawScreen(c, cb, (fr + cb.i * 3 + cb.j) % 4, dark) });
       if (pc.was || t - pc.endAt < 1.3) for (const cd of candleSpots()) list.push({ d: Math.floor(cd.x) + Math.floor(cd.y) + 1.5, layer: 2, draw: (c) => drawCandle(c, cd, t) });
     },
     lighting(b, view) { if (groundView()) drawDark(b, view); },
