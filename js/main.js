@@ -1653,6 +1653,7 @@ window.SC = window.SC || {};
     const gt = e.seat && e.seat.gameTable != null ? e.seat.gameTable : null;
     $('pcWatch').hidden = gt == null || !(e.game && e.game.playing);
     $('pcWatch').onclick = () => { closeCard(); gcall('watch', gt); };
+    mods('card', e);                         // feature modules add their bits to the person card (voice: volume / mute)
     $('pcard').hidden = false; placeCard();
     setTimeout(() => { if (!isMobile() && !talk.disabled) talk.focus(); }, 0);
   }
