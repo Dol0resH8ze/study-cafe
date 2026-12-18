@@ -16,7 +16,11 @@
   });
   SC.mods.add('broken', { step() { throw new Error('boom (expected once)'); } });
   try {
+    const errs = [], ce = console.error;            // a throwing mod is reported once and the game keeps going
+    console.error = (...a) => { errs.push(a.join(' ')); };
     T.step(1 / 30, 3); T.render();
+    console.error = ce;
+    log('brokenReportedOnce', errs.filter((m) => m.indexOf('broken.step') >= 0).length === 1);
     log('api', typeof A.toast, A.MW > 0, A.seats().length > 0, !!A.me, A.beans, A.addBeans(5) === T.beans);
     log('presencePr', T.presence().cafe.pr === 1);
     T.peer('peer-p', { cafe: { v: 2, n: 'Pia', l: {}, x: 6.5, y: 7.5, s: 'idle', pr: 7 }, g: null }); T.peerLeave('peer-p');
