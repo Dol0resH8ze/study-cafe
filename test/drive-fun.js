@@ -39,6 +39,7 @@
     }) };
     return db;
   }
+  const pres = (o) => ({ cafe: Object.assign({ v: 2, n: 'Lena', l: { body: 'f', hair: 'bob', topC: '#2f6a67' }, x: 6.5, y: 7.5, s: 'idle', seat: null, bed: null, d: 0, mode: 'chill' }, o), g: null });
   const classRows = (m, g) => [['5a1b2c', 'Mira', 260], ['6b2c3d', 'Theo', 140], ['7c3d4e', 'Jun', 30]].map(([uid, name, score], k) => ({ uid, name, score, at: 1000 + k, m, g }));
 
   (async () => {
@@ -123,6 +124,77 @@
           log('none', SC.ambience.season, nm());
           expect(SC.ambience.season === 'none' && nm() === 'Rain', 'rain did not come back');
         }
+      }
+      if (/^funpower/.test(h)) {
+        const P = SC.fun.power, st = () => P.state();
+        const realNow = Date.now.bind(Date); let skew = 0; Date.now = () => realNow() + skew;   // lets a test move the wall clock
+        const cafeSeat = () => A.seats().find((s) => s.study && s.table && A.zoneId(s) === 'cafe' && !A.seatUser(s, me()));
+        const sitCafe = () => { const s = cafeSeat(); A.goSeat(me(), s); return waitFor(() => me().pose === 'sit', 40); };
+        log('before', JSON.stringify(st()), 'powerOut', SC.fun.powerOut);
+        expect(!SC.fun.powerOut, 'power out at the start');
+        if (h === 'funpower' || h === 'funpowerfix') {
+          // the secret: click the fuse box on the lobby wall, walk there, pull the lever
+          const bx = P.fuseBox(), cx = (bx[0] + bx[2]) / 2, cy = (bx[1] + bx[3]) / 2, [fx, fy] = SC.unIso(cx, cy);
+          T.walkTo(13, 22); waitFor(() => !me().path.length, 40);
+          const hit = T.hit(fx, fy, 0);
+          log('fuse hit', hit && hit.type, 'at', fx.toFixed(2), fy.toFixed(2));
+          expect(hit && hit.type === 'mod', 'fuse box not clickable');
+          if (hit) hit.act();
+          waitFor(() => SC.fun.powerOut, 30);
+          log('cut', SC.fun.powerOut, 'me at', me().x.toFixed(1), me().y.toFixed(1), 'pres pc', T.presence().cafe.pc, JSON.stringify(st()));
+          expect(SC.fun.powerOut && T.presence().cafe.pc > 0, 'lever did not cut the power');
+          T.skip(1.5); log('dark', st().dark.toFixed(2), 'lever', st().lever.toFixed(2), 'candles', st().candles);
+          expect(st().dark === 1 && st().lever < 0.05 && st().candles >= 8, 'not dark, lever up, or too few candles');
+        }
+        if (h === 'funpower') { sitCafe(); T.setZoom(2); T.skip(2); }
+        if (h === 'funpower4') { sitCafe(); P.cut(); T.setZoom(4); T.skip(2); log('cut4', SC.fun.powerOut, st().dark); expect(SC.fun.powerOut, 'no cut'); }
+        if (h === 'funpowerpeer') {
+          const t0 = Date.now() - 5000;
+          T.peer('peer-pc', pres({ n: 'Mira', x: 14.5, y: 6.5, pc: t0 }));
+          T.peer('peer-pc', pres({ n: 'Mira', x: 14.5, y: 6.5, pc: t0 })); T.skip(1);
+          log('peer cut', SC.fun.powerOut, 'start', st().start === t0, 'my pc', T.presence().cafe.pc === t0);
+          expect(SC.fun.powerOut && T.presence().cafe.pc === t0, 'peer pc ignored');
+          T.peer('peer-bad', pres({ n: 'Bad', x: 15.5, y: 6.5, pc: Date.now() + 3600e3, pf: 'x' })); T.skip(0.5);
+          expect(st().start === t0, 'a far-future pc was accepted');
+          T.peer('peer-pc', pres({ n: 'Mira', x: 14.5, y: 6.5, pf: Date.now() })); T.skip(1.5);
+          log('peer fix', SC.fun.powerOut, 'dark', st().dark, 'toast', (document.getElementById('toast') || {}).textContent || '');
+          expect(!SC.fun.powerOut && st().dark === 0, 'peer pf ignored');
+        }
+        if (h === 'funpowerfix') {
+          T.skip(5); P.flip(); T.skip(0.5); log('too soon', SC.fun.powerOut);
+          expect(SC.fun.powerOut, 'lever cooldown missing');
+          SC.arcade.open('maze', { machine: 'cab-test' }); SC.arcade._test.press(' '); SC.arcade._test.step(1 / 60, 3);
+          log('arcade in the dark', SC.arcade.current().state);
+          expect(SC.arcade.current().state === 'title', 'arcade ran without power');
+          SC.arcade.close();
+          T.skip(10); P.flip(); T.skip(0.2);
+          log('fixed', SC.fun.powerOut, 'pf', T.presence().cafe.pf > 0, 'pc', T.presence().cafe.pc);
+          expect(!SC.fun.powerOut && T.presence().cafe.pf > 0 && T.presence().cafe.pc == null, 'fix not shared');
+          T.skip(1.5); expect(st().dark === 0 && st().lever > 0.95, 'still dark after the fix');
+          // left alone, the power comes back by itself after about four minutes
+          P.cut(); T.skip(1); expect(SC.fun.powerOut, 'second cut');
+          skew += 4 * 60 * 1000 + 2000; T.skip(0.1);
+          log('auto back', SC.fun.powerOut, 'dark during flicker', st().dark.toFixed(2));
+          T.skip(1.5); log('after flicker', st().dark);
+          expect(!SC.fun.powerOut && st().dark === 0, 'power did not come back by itself');
+        }
+        if (h === 'funpowersched') {
+          // find the next scheduled cut and jump the clock into it: every screen computes the same one
+          let t = Math.floor(realNow() / 60000) * 60000, at = 0;
+          for (let k = 0; k < 60 * 24 * 3 && !at; k++, t += 60000) at = P.schedAt(t);
+          log('next scheduled cut', new Date(at).toISOString(), 'in', Math.round((at - realNow()) / 60000), 'min');
+          expect(at > 0, 'no scheduled cut in three days');
+          let n = 0; for (let k = 0, tt = Math.floor(realNow() / 1800000) * 1800000; k < 48 * 30; k++, tt += 1800000) { for (let m = 0; m < 30; m += 2) if (P.schedAt(tt + m * 60000)) { n++; break; } }
+          log('half hours with a cut over 30 days', n, 'of', 48 * 30);
+          expect(n > 48 * 30 * 0.15 && n < 48 * 30 * 0.35, 'schedule rate is off');
+          skew = at + 60000 - realNow(); T.skip(1.2);
+          log('sched out', SC.fun.powerOut, 'pc', T.presence().cafe.pc === at, JSON.stringify(st()));
+          expect(SC.fun.powerOut && T.presence().cafe.pc === at, 'scheduled cut did not happen');
+          P.fix(); T.skip(1.5); expect(!SC.fun.powerOut, 'scheduled cut could not be fixed');
+          skew = at + 4 * 60000 + 5000 - realNow(); T.skip(0.5); expect(!SC.fun.powerOut, 'cut came back');
+          log('sched fixed', SC.fun.powerOut);
+        }
+        T.render();
       }
       T.render(); T.render();
       log(fails ? 'fun-failed ' + fails : 'fun-ok ' + h);

@@ -705,6 +705,8 @@ window.SC = window.SC || {};
   }
   // the high score board (filled by fun.js) lies over the middle of the screen on the title and game over screens
   const boardOn = () => !!(boardEl && !boardEl.hidden && boardEl.firstChild);
+  // during the power cut (js/fun.js) the machine is dark: a game in progress waits, paused, for the power
+  const noPower = () => !!(SC.fun && SC.fun.powerOut);
 
   function el(tag, cls, txt_) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt_) e.textContent = txt_; return e; }
   function build() {
@@ -809,6 +811,7 @@ window.SC = window.SC || {};
   }
   function step(dt) {
     if (!game) return;
+    if (noPower()) { inputFrame(); if (state === 'play') state = 'pause'; return; }
     stT += dt;
     const inp = inputFrame();
     const begin = () => { game.start(); state = 'play'; stT = 0; newBest = false; emit('start'); };
@@ -829,6 +832,13 @@ window.SC = window.SC || {};
   function drawShell() {
     const c = cx;
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
+    if (boardEl) boardEl.style.visibility = noPower() ? 'hidden' : '';
+    if (noPower()) {
+      R(c, 0, 0, GW, GH, '#050403'); R(c, 18, 14, 40, 2, 'rgba(255,255,255,.04)'); R(c, 18, 16, 2, 30, 'rgba(255,255,255,.03)');
+      txt(c, 'NO POWER', GW / 2, 62, '#3a2c24', 2, 'c');
+      txt(c, 'THE POWER IS OUT', GW / 2, 86, '#2e231c', 1, 'c'); txt(c, 'MAYBE CHECK THE FUSE BOX?', GW / 2, 96, '#2e231c', 1, 'c');
+      return;
+    }
     game.draw(c);
     if (state === 'title' || state === 'over' || state === 'pause') {
       c.fillStyle = 'rgba(20,12,8,.72)'; c.fillRect(0, 0, GW, GH);
