@@ -650,11 +650,11 @@ window.SC = window.SC || {};
     if (c || (mp && p && inRange(mp[0], mp[1], p[0], p[1], CONNECT_SLACK))) return 'Connecting\u2026';
     return 'Too far away to hear';
   }
-  function renderCard() {
+  function renderCard(opening) {             // opening: main.js calls the 'card' hook just before it shows the card
     if (!card || !api) return;
     const pcEl = document.getElementById('pcard');
     const e = V.cardId ? api.ents.get(V.cardId) : null;
-    const show = !!(net && pcEl && !pcEl.hidden && peerIn(e));
+    const show = !!(net && pcEl && (opening || !pcEl.hidden) && peerIn(e));
     if (card.row.hidden === show) card.row.hidden = !show;
     if (!show) { V.cardKey = ''; return; }
     const pr = prefOf(e), st = cardStatus(e), v = Math.round(pr.vol * 100);
@@ -738,11 +738,13 @@ window.SC = window.SC || {};
     presence(c) { if (V.st === 'on') c.vc = micLive() ? 1 : 2; },
     peer(e, d) {
       const vc = d && (d.vc === 1 || d.vc === 2) ? d.vc : 0;
-      if (!vc) { if (e.voice) e.voice = null; return; }
-      if (!e.voice || e.voice.muted !== (vc === 2)) e.voice = { on: true, muted: vc === 2 };
+      const was = e.voice ? (e.voice.muted ? 2 : 1) : 0;
+      if (!vc) e.voice = null;
+      else if (was !== vc) e.voice = { on: true, muted: vc === 2 };
+      if (was !== vc && e.id === V.cardId) renderCard();
     },
     peerLeft(e) { const c = e && conns.get(e.id); if (c) closeConn(c, null); if (e) { cool.delete(e.id); V.toldFail.delete(e.id); } },
-    card(e) { if (!net || !e) return; buildCard(); V.cardId = e.id; V.cardKey = ''; renderCard(); },
+    card(e) { if (!net || !e) return; buildCard(); V.cardId = e.id; V.cardKey = ''; renderCard(true); },
     aboveHead(e, ctx, sx, u, top) {
       if (!net || !els) return top;
       if (typeof api.viewFloor === 'function' && floorOf(e.x, e.y) !== api.viewFloor()) return top;
