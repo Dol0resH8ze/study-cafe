@@ -147,11 +147,37 @@ window.SC = window.SC || {};
   SC.house = attic;
   attic.bed = { get mine() { return mine ? Object.assign({}, mine) : null; }, open: (b) => openPanel(typeof b === 'string' ? bedOf(b) : b), close: closePanel,
     get draft() { return draft; }, choose(k, id) { if (draft && (k === 'blanket' || k === 'poster')) { draft[k] = id; refresh(); } }, get panel() { return panel; } };
+  /* winter decorations toggle: a snowflake button in the floating toolbar (the season lives in world.js) */
+  function buildWinterBtn() {
+    const bar = document.getElementById('zoom'), W = SC.world;
+    if (!bar || document.getElementById('winterBtn') || !W || typeof W.setSeason !== 'function') return;
+    const b = document.createElement('button'); b.type = 'button'; b.id = 'winterBtn';
+    const c = document.createElement('canvas'); c.width = 18; c.height = 18; c.style.cssText = 'width:18px;height:18px;image-rendering:pixelated';
+    const g = c.getContext('2d'); g.fillStyle = '#e6eeff';
+    ['....#....', '.#..#..#.', '..#.#.#..', '...###...', '#########', '...###...', '..#.#.#..', '.#..#..#.', '....#....']
+      .forEach((r, y) => [...r].forEach((v, x) => { if (v === '#') g.fillRect(x * 2, y * 2, 2, 2); }));
+    b.append(c);
+    const sync = () => {
+      const on = W.season === 'winter';
+      b.setAttribute('aria-pressed', String(on));
+      b.title = on ? 'Winter decorations on (click to turn off)' : 'Winter decorations: snow outside and a tree in the lobby';
+      b.setAttribute('aria-label', on ? 'Winter decorations on' : 'Winter decorations off');
+      b.style.background = on ? '#3d5677' : ''; c.style.opacity = on ? '1' : '0.75';
+    };
+    b.addEventListener('click', () => {
+      const on = W.season !== 'winter';
+      W.setSeason(on ? 'winter' : 'none'); sync();
+      if (api) api.toast(on ? 'Winter decorations on: snow outside and a tree in the lobby.' : 'Winter decorations off. The rain is back.');
+    });
+    document.addEventListener('cafe:season', sync);
+    const snd = document.getElementById('snd'); bar.insertBefore(b, snd && snd.parentNode === bar ? snd : null);
+    sync();
+  }
   SC.mods.add('house', {
     init(a) {
       api = a; loadKnown(); loadBed();
       const s = store(); if (s && typeof s.onChange === 'function') s.onChange((k) => { if (!k || k === K_ATTIC) loadKnown(); if (!k || k === K_BED) loadBed(); });
-      buildUI();
+      buildUI(); buildWinterBtn();
     },
     enter() { loadBed(); },
     presence(c) { if (mine) c.bd = [mine.bed, mine.blanket, mine.poster]; },

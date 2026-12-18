@@ -3,7 +3,7 @@
    each logs DRIVE lines and ends with "DRIVE study-ok <name>". */
 (function () {
   'use strict';
-  const NAMES = ['studytodo', 'studypeer', 'studygoal', 'studytable', 'studyjoin', 'studytab'];
+  const NAMES = ['studytodo', 'studypeer', 'studygoal', 'studytable', 'studyjoin', 'studytab', 'studywinter', 'studytree', 'studysky'];
   const h = (location.hash || '').slice(1);
   if (NAMES.indexOf(h) < 0) return;
   const T = SC.main._test, A = SC.main.api, S = SC.study;
@@ -140,6 +140,30 @@
         log('panel', $('stPhase').textContent, $('stLeft').textContent, $('stWho').textContent);
       }
     }
+    if (h === 'studywinter' || h === 'studytree' || h === 'studysky') {
+      const W = SC.world, ev = [];
+      document.addEventListener('cafe:season', (e) => ev.push(e.detail && e.detail.season));
+      log('season before', W.season, 'button', !!$('winterBtn'), $('winterBtn') && $('winterBtn').getAttribute('aria-pressed'));
+      $('winterBtn').click();
+      log('season', W.season, 'stored', SC.store.get('studycafe.v5.season', null), 'event', ev, 'pressed', $('winterBtn').getAttribute('aria-pressed'));
+      expect(W.season === 'winter' && SC.store.get('studycafe.v5.season', null) === 'winter' && ev[0] === 'winter', 'winter on');
+      if (h === 'studywinter') {
+        $('winterBtn').click(); T.render();
+        log('off', W.season, ev, 'stored', SC.store.get('studycafe.v5.season', null));
+        expect(W.season === 'none' && ev[1] === 'none', 'winter off');
+        W.setSeason('winter');
+        T.walkTo(15, 29); waitFor(() => !me().path.length, 40); T.setZoom(2); T.skip(2);
+        log('at', me().x.toFixed(1), me().y.toFixed(1), 'open air', W.openAir(15, 33));
+      } else if (h === 'studytree') {
+        T.walkTo(14, 22); waitFor(() => !me().path.length, 40); T.setZoom(4); T.skip(1.5);
+        log('in the lobby', A.zoneAt(me().x, me().y).name);
+      } else {
+        SC.house.discover(); SC.house.goUp(); waitFor(() => A.viewFloor() === 1 && !me().path.length, 60);
+        T.walkTo(SC.world.attic.x0 + 3, SC.world.attic.y0 + 2); waitFor(() => !me().path.length, 30); T.setZoom(3); T.skip(1);
+        log('attic floor', A.viewFloor());
+      }
+    }
+    if (h.indexOf('studyw') === 0 || h === 'studytree' || h === 'studysky') document.querySelectorAll('#toasts .toast').forEach((d) => d.remove());
     T.render(); T.render();
     log('study-ok', h);
   } catch (e) { console.error('DRIVE fail ' + (e && e.stack || e)); }
