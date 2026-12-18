@@ -1,0 +1,29 @@
+<!DOCTYPE html><html><body style="margin:0;background:#2a1d17">
+<canvas id="o" style="image-rendering:pixelated"></canvas>
+<script src="../js/core.js"></script><script src="../js/chars.js"></script>
+<script>
+// Gallery: every shop hat (columns) on several hair styles (rows), facing the viewer; last rows turn around.
+const HATS = SC.chars.OPTIONS.find(o => o.key === 'hat').values.map(v => v.id);
+const HAIR = [['short','m','#3d281b'],['long','f','#7b4b2b'],['curly','f','#221a16'],['afro','m','#221a16'],['bald','m','#221a16'],['bun','f','#d0ae70'],['buzz','m','#5b3a23']];
+const CW = 34, RH = 66, W = CW * HATS.length + 8, H = RH * (HAIR.length + 2) + 10;
+const b = document.createElement('canvas'); b.width = W; b.height = H; const c = b.getContext('2d'); c.imageSmoothingEnabled = false;
+c.fillStyle = '#6e5440'; c.fillRect(0, 0, W, H);
+const t0 = performance.now(); let n = 0;
+HAIR.forEach(([hair, body, hc], r) => HATS.forEach((hat, k) => {
+  const L = SC.chars.cleanLook({ body, hair, hairC: hc, skin: '#d8a682', top: 'hoodie', topC: '#3e5b47', bottom: 'pants', botC: '#28314b', shoes: '#e9e5dc', acc: k === 2 ? 'headphones' : 'none', accC: '#2f3138', hat });
+  SC.chars.drawCharacter(c, L, 4 + CW / 2 + k * CW, 62 + r * RH, { pose: 'stand', dir: r === 3 ? 7 : 0, t: 0 }); n++;
+  const lift = SC.chars.tagLift(L); c.fillStyle = lift ? '#e8643c' : '#9fd'; c.fillRect(4 + CW / 2 + k * CW - 6, 62 + r * RH - 54 - lift, 12, 1);
+}));
+// turned around (dir 4 = back to viewer, dir 2 side) and sitting
+HATS.forEach((hat, k) => {
+  const L = SC.chars.cleanLook({ body: 'f', hair: 'pony', hairC: '#3d281b', skin: '#f2d6c2', top: 'sweater', topC: '#c47c5c', bottom: 'skirt', botC: '#26262b', shoes: '#2c2928', acc: 'cap', accC: '#8c3232', hat });
+  SC.chars.drawCharacter(c, L, 4 + CW / 2 + k * CW - 7, 62 + HAIR.length * RH, { pose: 'stand', dir: 4, t: 0 });
+  SC.chars.drawCharacter(c, L, 4 + CW / 2 + k * CW + 7, 62 + HAIR.length * RH, { pose: 'stand', dir: 2, t: 0 });
+  SC.chars.drawCharacter(c, L, 4 + CW / 2 + k * CW, 62 + (HAIR.length + 1) * RH, { pose: 'sit', dir: 1, seatZ: 12, t: 0 });
+});
+// in bed (hats come off)
+const Lb = SC.chars.cleanLook({ body: 'm', hair: 'afro', hat: 'party' });
+SC.chars.drawLying(c, Lb, W - 40, H - 40, { dir: 'S', z: 13, t: 0 });
+console.log('MAINTEST hats rendered ' + n + ' in ' + Math.round(performance.now() - t0) + 'ms');
+const o = document.getElementById('o'), S = 4; o.width = W * S; o.height = H * S; const oc = o.getContext('2d'); oc.imageSmoothingEnabled = false; oc.drawImage(b, 0, 0, W * S, H * S);
+</script></body></html>

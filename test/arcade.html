@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="../css/style.css">
+<style>body{overflow:auto}</style></head>
+<body>
+<script src="../js/arcade.js"></script>
+<script>
+(function () {
+  const log = (m) => console.log('ARCTEST ' + m);
+  const q = new URLSearchParams(location.search);
+  const A = SC.arcade, T = A._test;
+  let fails = 0; const ok = (c, m) => { if (!c) { fails++; log('FAIL ' + m); } };
+  try {
+    // ---- Bean Maze: maze structure and rules
+    A.open('maze', {});
+    ok(T.state === 'title', 'maze title');
+    const g = T.game;
+    // check many seeds: connectivity and no dead ends
+    for (let s = 0; s < 30; s++) {
+      g.start();
+      const st = g._state();
+      // flood fill from start
+      const seen = new Set(), stack = [[9, 13]]; seen.add('9,13'); let open = 0;
+      for (let y = 0; y < 15; y++) for (let x = 0; x < 19; x++) if (g._openAt(x, y)) open++;
+      while (stack.length) { const [x, y] = stack.pop(); for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { const nx = x + dx, ny = y + dy; if (g._openAt(nx, ny) && !seen.has(nx + ',' + ny)) { seen.add(nx + ',' + ny); stack.push([nx, ny]); } } }
+      ok(seen.size === open, 'maze connected seed ' + s + ' ' + seen.size + '/' + open);
+      let dead = 0;
+      for (let y = 0; y < 15; y++) for (let x = 0; x < 19; x++) if (g._openAt(x, y)) { let n = 0; for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) if (g._openAt(x + dx, y + dy)) n++; if (n <= 1) dead++; }
+      ok(dead === 0, 'no dead ends seed ' + s + ' dead=' + dead);
+      ok(st.left > 60, 'cubes placed ' + st.left);
+    }
+    // play: start, steer, simulate some seconds
+    T.press(' '); T.step(1 / 60, 1); ok(T.state === 'play', 'maze playing');
+    let maxScore = 0;
+    for (let k = 0; k < 60 * 20; k++) { if (k % 30 === 0) T.press(['arrowleft', 'arrowup', 'arrowright', 'arrowdown'][(k / 30) % 4 | 0]); T.step(1 / 60, 1); maxScore = Math.max(maxScore, g.score); if (T.state !== 'play') break; }
+    ok(maxScore > 0, 'maze scored ' + maxScore);
+    log('maze score after 20s: ' + maxScore + ' state ' + T.state + ' lives ' + g._state().lives);
+    if (q.get('shot') === 'maze') { T.step(1 / 60, 1); return done(); }
+    A.close();
+    // ---- Latte Line
+    A.open('snake', {}); T.press(' '); T.step(1 / 60, 1);
+    const sg = T.game; ok(T.state === 'play', 'snake playing');
+    const len0 = sg._state().body.length;
+    // steer to food greedily for a while
+    for (let k = 0; k < 60 * 25 && T.state === 'play'; k++) {
+      const st = sg._state(), h = st.body[0], f = st.food;
+      if (f && k % 2 === 0) {
+        const want = f[0] > h[0] ? 'arrowright' : f[0] < h[0] ? 'arrowleft' : f[1] > h[1] ? 'arrowdown' : 'arrowup';
+        T.press(want);
+      }
+      T.step(1 / 60, 1);
+    }
+    log('snake length ' + len0 + ' -> ' + sg._state().body.length + ' score ' + sg.score + ' state ' + T.state);
+    ok(sg.score > 0, 'snake ate');
+    if (q.get('shot') === 'snake') return done();
+    A.close();
+    // ---- Saucer Smash
+    A.open('bricks', {}); T.press(' '); T.step(1 / 60, 1); ok(T.state === 'play', 'bricks playing');
+    const bg = T.game; const b0 = bg._state().bricks;
+    T.press(' '); T.step(1 / 60, 1);
+    ok(!bg._state().serve, 'launched');
+    for (let k = 0; k < 60 * 40 && T.state === 'play'; k++) { const st = bg._state(); T.pointer(st.ball.x); T.step(1 / 60, 1); if (bg._state().serve) { T.press(' '); } }
+    log('bricks ' + b0 + ' -> ' + bg._state().bricks + ' score ' + bg.score + ' lives ' + bg._state().lives + ' lv ' + bg._state().level);
+    ok(bg.score > 0, 'bricks scored');
+    if (q.get('shot') === 'bricks') return done();
+    // game over path -> best saved
+    let bestCb = null; A.close(); A.open('snake', { onBest: (s) => { bestCb = s; } });
+    T.press(' '); T.step(1 / 60, 1); T.press('arrowup'); for (let k = 0; k < 60 * 6 && T.state === 'play'; k++) T.step(1 / 60, 1);
+    ok(T.state === 'over', 'snake crashed into rim -> over (' + T.state + ')');
+    let closed = null; A.close();
+    if (q.get('shot') === 'title') { A.open('maze', {}); T.step(1 / 60, 1); return done(); }
+    log('bestCb ' + bestCb);
+  } catch (e) { fails++; log('EXC ' + e.stack); }
+  function done() { log(fails ? 'FAILED ' + fails : 'ALL OK'); }
+  done();
+})();
+</script>
+</body></html>

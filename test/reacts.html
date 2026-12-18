@@ -1,0 +1,23 @@
+<!DOCTYPE html><html><body style="margin:0;background:#3a2a20">
+<canvas id="c" width="900" height="200"></canvas>
+<script>
+  // reaction icons: 11x11 pixel maps ('.' clear, 'o' outline, letters = palette)
+  const REACT_PAL = { o: '#2a1a12', w: '#fffaf0', r: '#e8506a', y: '#f6cf4f', s: '#f2c9a0', d: '#c99a70', b: '#8fb4e8', l: '#c9d2ff', c: '#6b3b22', k: '#e8643c', g: '#b8b2a4', m: '#8a2a2a', h: '#ffd0dc' };
+  const REACTS = [
+    { id: 'wave', n: 'Wave', map: ['.....o.....', '..o.osooo..', '.oso.osoo..', '.osoososos.', '.ososososo.', '.osssssso..', '..ossssso..', '..osssssoo.', '...osssso..', '....oooo...', '...........'] },
+    { id: 'heart', n: 'Heart', map: ['...........', '.ooo...ooo.', 'orrro.orrro', 'orhrrorrrro', 'orrrrrrrrro', 'orrrrrrrrro', '.orrrrrrro.', '..orrrrro..', '...orrro...', '....oro....', '.....o.....'] },
+    { id: 'thumb', n: 'Thumbs up', map: ['....oo.....', '...oso.....', '...osso....', '...osso....', 'ooo.ossooo.', 'obboosssso.', 'obboossdso.', 'obboosssso.', 'obboossdso.', 'obbooossso.', 'oooo.oooo..'] },
+    { id: 'laugh', n: 'Haha', map: ['...ooooo...', '..oyyyyyo..', '.oyyyyyyyo.', 'oyoyoyoyoyo', 'oyyyyyyyyyo', 'oyyyyyyyyyo', 'oyommmmmoyo', 'oyomwwwmoyo', '.oyommmoyo.', '..oyoooyo..', '...ooooo...'] },
+    { id: 'coffee', n: 'Coffee?', map: ['..g..g.....', '...g..g....', '..g..g.....', 'oooooooo...', 'owwwwwwooo.', 'owwkkwwo.o.', 'owwkkwwo.o.', 'owwwwwwooo.', '.owwwwwo...', 'ooooooooo..', '...........'] },
+    { id: 'star', n: 'Nice!', map: ['.....o.....', '....oyo....', '....oyo....', 'oooooyooooo', '.oyyywyyyo.', '..oyyyyyo..', '..oyyyyyo..', '.oyyyoyyyo.', '.oyyo.oyyo.', 'oyoo...ooyo', 'oo.......oo'] },
+    { id: 'q', n: 'Question', map: ['...ooooo...', '..obbbbbo..', '.obboooobo.', '.oboo..obo.', '..o...obbo.', '.....obbo..', '....obbo...', '....obo....', '....ooo....', '....obo....', '....ooo....'] },
+    { id: 'zz', n: 'Tired', map: ['......oooo.', '......ollo.', '.......olo.', '......ollo.', 'ooooooooo..', 'olllllo....', 'oooollo....', '..ollo.....', '.olloooo...', 'olllllo....', 'ooooooo....'] },
+  ];
+  const REACT_BY_ID = new Map(REACTS.map((r) => [r.id, r]));
+  function drawReact(c, id, x, y, cell) {
+    const r = REACT_BY_ID.get(id); if (!r) return;
+    for (let j = 0; j < 11; j++) { const row = r.map[j]; for (let i = 0; i < 11; i++) { const ch = row[i]; if (ch === '.' || !REACT_PAL[ch]) continue; c.fillStyle = REACT_PAL[ch]; c.fillRect(Math.round(x + i * cell), Math.round(y + j * cell), Math.ceil(cell), Math.ceil(cell)); } }
+  }
+const c = document.getElementById('c').getContext('2d');
+REACTS.forEach((r, k) => { c.fillStyle = '#f6ead8'; c.fillRect(10 + k * 110, 10, 100, 100); drawReact(c, r.id, 15 + k * 110, 15, 8); drawReact(c, r.id, 30 + k * 110, 140, 3); drawReact(c, r.id, 75 + k * 110, 150, 2); });
+</script></body></html>

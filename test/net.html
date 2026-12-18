@@ -1,0 +1,32 @@
+<!DOCTYPE html><html><body><script>
+window.CAFE_CONFIG = { supabaseUrl: 'https://x.supabase.co', supabaseAnonKey: 'k', room: 'main' };
+const H = { b: [], j: [], l: [] }, sent = []; let subCb = null, tracked = null, chName = '';
+window.supabase = { createClient: () => ({
+  channel: (n, o) => { chName = n; const ch = {
+    on: (t, f, cb) => { if (t === 'broadcast') H.b.push(cb); else if (f.event === 'join') H.j.push(cb); else H.l.push(cb); return ch; },
+    subscribe: (cb) => { subCb = cb; return ch; }, track: async (x) => { tracked = x; }, untrack() {},
+    presenceState: () => ({}), send: async (m) => { sent.push(m); return 'ok'; } }; return ch; },
+  removeChannel() {} }) };
+</script><script src="../js/net-supabase.js"></script><script>
+(async () => {
+  const log = (...a) => console.log('NETTEST ' + a.map((x) => typeof x === 'string' ? x : JSON.stringify(x)).join(' '));
+  const ev = [], conn = [];
+  const r = await window.claude.use('room');
+  r.onPeers((c) => ev.push(c)); r.onConnection((ok) => conn.push(ok));
+  const self = (await r.peers())[0];
+  r.presence({ cafe: { n: 'A' } });
+  subCb('SUBSCRIBED'); await new Promise((f) => setTimeout(f, 50));
+  log('chan', chName, 'conn', conn, 'tracked', !!tracked, 'sent', sent.length, sent[0] && sent[0].payload.p.cafe.n);
+  for (let k = 0; k < 10; k++) r.presence({ cafe: { n: 'A', x: k } });
+  await new Promise((f) => setTimeout(f, 600));
+  log('throttled sends', sent.length, 'last x', sent[sent.length - 1].payload.p.cafe.x);
+  H.b[0]({ payload: { id: 'pB', p: { cafe: { n: 'B' } } } });
+  H.b[0]({ payload: { id: self.peer, p: {} } });
+  H.j[0]({ key: 'pB' }); const before = sent.length; await new Promise((f) => setTimeout(f, 700));
+  log('rebroadcast on join', sent.length > before);
+  H.l[0]({ key: 'pB' });
+  log('events', ev.map((c) => (c.joined.length ? 'J' + (c.joined[0].sameTab ? 's' : '') : '') + (c.updated.length ? 'U:' + c.updated[0].peer : '') + (c.left.length ? 'L:' + c.left[0].peer : '')));
+  subCb('CLOSED'); log('conn after close', conn);
+  log('DONE');
+})();
+</script></body></html>

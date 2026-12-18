@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Study Cafe (test)</title>
+<meta name="claude:search" content="An isometric pixel-art virtual study cafe where classmates make a character and study together at cafe tables and library desks. You can order coffee from a barista, play chess and checkers in the table games room, and earn coffee-themed focus ranks. When you log off, your student walks to the dorm and sleeps in a bed.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<canvas id="g" aria-label="Isometric pixel-art view of the study cafe. Click the floor to walk, click a chair to sit."></canvas>
+
+<header class="top" id="top">
+ <div class="brand"><h1>Study Cafe</h1><span id="net" class="net solo" title="Connection"><i></i><b id="netText">Solo preview</b></span></div>
+ <div class="modes" role="group" aria-label="Mode">
+  <button id="mFocus" type="button" aria-pressed="false" title="Do not disturb: chat muted, no games, focus time counts while you study"><span class="mi mi-focus"></span>Focus</button>
+  <button id="mChill" type="button" aria-pressed="true" title="Chat and play games"><span class="mi mi-chill"></span>Chill</button>
+ </div>
+ <div id="timer" class="timer" hidden>
+  <span id="timerLabel">Focus</span><b id="timerVal">0:00</b>
+  <button id="pomo" type="button" aria-pressed="false" title="Pomodoro: 25 min focus, 5 min break">25/5</button>
+ </div>
+ <div class="sp"></div>
+ <button id="edit" type="button"><span class="lg">Edit character</span><span class="sm">Edit</span></button>
+ <button id="off" type="button" class="pri">Log off</button>
+</header>
+
+<aside id="side" aria-label="Cafe panel">
+ <div class="tabs" role="tablist" aria-label="Panel">
+  <button type="button" role="tab" data-tab="people" aria-selected="true">People <span class="cnt" id="tabN"></span></button>
+  <button type="button" role="tab" data-tab="chat" aria-selected="false">Chat <span class="cnt hot" id="tabUnread" hidden></span></button>
+  <button type="button" role="tab" data-tab="rank" aria-selected="false">Rank</button>
+ </div>
+ <section class="card sec" data-sec="rank" id="rankCard">
+  <div class="rank-head">
+   <span class="rank-cup" id="rankCup"></span>
+   <div class="rank-txt"><small>Your focus rank</small><h2 id="rankName">Decaf</h2></div>
+   <div class="rank-min"><b id="rankMin">0m</b><small>focused</small></div>
+  </div>
+  <div class="bar" role="progressbar" aria-label="Progress to next rank" aria-valuemin="0" aria-valuemax="100" id="rankBarWrap"><i id="rankBar"></i></div>
+  <p class="rank-next" id="rankNext">15 min to Drip</p>
+  <h3>Focus leaderboard <small>· people here</small></h3>
+  <ol id="board" class="board"></ol>
+ </section>
+ <section class="card sec on" data-sec="people">
+  <h2>Here now <span class="cnt" id="hereN"></span></h2>
+  <ul id="who" class="who"></ul>
+ </section>
+ <section class="card sec chat" data-sec="chat">
+  <h2>Chat</h2>
+  <div id="muted" class="muted" hidden><span class="mi mi-focus"></span><span id="mutedText">Focus mode: chat is muted.</span><button type="button" id="peek">Show</button></div>
+  <div id="log" class="log" aria-live="polite"></div>
+  <form id="cf" class="cf"><input id="msg" maxlength="120" placeholder="Say something… (Enter)" autocomplete="off" aria-label="Chat message"><button type="submit">Send</button></form>
+ </section>
+</aside>
+
+<div id="zoom" class="zoom"><button type="button" id="zi" aria-label="Zoom in">+</button><button type="button" id="zo" aria-label="Zoom out">−</button></div>
+<div id="hint" class="hint"><b id="zone">The Cafe</b><span id="status">Standing</span><span class="keys">Click to walk · click a chair to sit · click the barista to order · WASD / arrows · Enter to chat</span></div>
+
+<div id="order" class="menu" hidden role="dialog" aria-labelledby="orderTitle">
+ <div class="menu-head"><h2 id="orderTitle">Menu</h2><button type="button" id="orderX" class="x" aria-label="Close menu">×</button></div>
+ <p class="menu-sub">Pick something and the barista will call your name.</p>
+ <div id="menuGrid" class="menu-grid"></div>
+</div>
+
+<div id="gamePanel" class="gamehost"></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<div class="ov" id="create" hidden>
+ <div class="cc" role="dialog" aria-labelledby="ccTitle">
+  <div class="prev">
+   <div class="pvbox"><canvas id="pv" width="56" height="68" aria-label="Character preview"></canvas></div>
+   <div class="acts"><button type="button" id="rot">Turn</button><button type="button" id="walkT" aria-pressed="true">Walk</button><button type="button" id="rnd">Randomize</button></div>
+  </div>
+  <div class="ccr">
+   <h1 id="ccTitle">Make your student</h1>
+   <p class="sub">This is how classmates will see you in the cafe.</p>
+   <div class="row"><label for="nm">Name</label><input id="nm" maxlength="20" placeholder="Your name" autocomplete="off"></div>
+   <div id="opts"></div>
+  </div>
+  <div class="ccfoot"><button type="button" id="ccCancel" hidden>Cancel</button><button type="button" id="go" class="pri">Enter the cafe</button></div>
+ </div>
+</div>
+
+<div class="ov" id="slept" hidden>
+ <div class="sleep">
+  <div class="zz">Z <span>z</span> <span>z</span></div>
+  <h1>You've logged off</h1>
+  <p>Your student walked to the dorm and is asleep in bed. Classmates can see them sleeping until you come back.</p>
+  <button type="button" id="wake" class="pri">Wake up</button>
+ </div>
+</div>
+
+<script src="stubs/mock-room.js"></script>
+<script src="../js/core.js"></script>
+<script src="../js/chars.js"></script>
+<script src="stubs/stub-world.js"></script>
+<script src="../js/games.js"></script>
+<script src="../js/main.js"></script>
+<script src="main-drive.js"></script>
+</body>
+</html>

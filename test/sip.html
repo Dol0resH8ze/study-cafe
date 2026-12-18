@@ -1,0 +1,11 @@
+<!DOCTYPE html><html><body style="margin:0;background:#2a1d17">
+<canvas id="o" style="image-rendering:pixelated"></canvas>
+<script src="../js/core.js"></script><script src="../js/chars.js"></script>
+<script>
+const b=document.createElement('canvas');b.width=330;b.height=230;const c=b.getContext('2d');c.imageSmoothingEnabled=false;
+c.fillStyle='#8a6a4a';c.fillRect(0,0,330,230);
+const L=SC.chars.randomLook();L.body='f';const M=SC.chars.randomLook();M.body='m';
+for(let d=0;d<8;d++){SC.chars.drawCharacter(c,L,22+d*40,60,{pose:'stand',dir:d,t:0,holding:'sip'});SC.chars.drawCharacter(c,M,22+d*40,120,{pose:'stand',dir:d,t:0,holding:'bite',snackC:'#c0453a'});}
+for(let d=0;d<8;d++){SC.chars.drawCharacter(c,L,22+d*40,190,{pose:'sit',dir:d,seatZ:12,t:0,holding:d%2?'sip':'cup'});}
+const o=document.getElementById('o');o.width=330*3;o.height=230*3;const oc=o.getContext('2d');oc.imageSmoothingEnabled=false;oc.drawImage(b,0,0,o.width,o.height);
+</script></body></html>

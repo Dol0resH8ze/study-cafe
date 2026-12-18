@@ -2,7 +2,9 @@
    provides one with the same shape (presence, onPeers, onConnection, peers) on top of Supabase Realtime:
    - Realtime presence only says who is here (join / leave).
    - Each person's state is sent as a broadcast, at most ~4 times a second, and again when someone new joins.
-   Loaded before main.js. Does nothing inside Claude or when js/config.js has no Supabase keys. */
+   Loaded before main.js. Does nothing inside Claude or when js/config.js has no Supabase keys.
+   Also exposes SC.net = { room, id, config, client() } so other features share one Supabase client:
+   room = this cafe's room name, id = my peer id (the same id main.js knows me by), client() -> Promise<SupabaseClient>. */
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return;
@@ -24,9 +26,14 @@
     });
   }
 
+  // One shared Supabase client for the whole page: the room below, accounts (SC.cloud / SC.store) and voice chat.
+  let clientP = null;
+  const getClient = () => clientP || (clientP = loadLib().then((lib) => lib.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { realtime: { params: { eventsPerSecond: 20 } } })));
+  window.SC = window.SC || {};
+  window.SC.net = { room: roomName, id: myId, config: cfg, client: getClient };
+
   async function makeRoom() {
-    const lib = await loadLib();
-    const client = lib.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { realtime: { params: { eventsPerSecond: 20 } } });
+    const client = await getClient();
     const ch = client.channel('studycafe:' + roomName, { config: { broadcast: { self: false }, presence: { key: myId } } });
     const peerCbs = [], connCbs = [], here = new Set();
     let last = null, lastAt = 0, timer = null, live = false;

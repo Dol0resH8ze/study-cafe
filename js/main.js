@@ -15,10 +15,15 @@ window.SC = window.SC || {};
   const warned = new Set();
   function warn(tag, e) { if (warned.has(tag)) return; warned.add(tag); try { console.error('[main] ' + tag + ': ' + (e && e.stack || e)); } catch (_) { /* */ } }
   function tryf(tag, fn, dflt) { try { return fn(); } catch (e) { warn(tag, e); return dflt; } }
+  // Saved data goes through SC.store (js/store.js) so a signed-in player's progress can follow them; plain
+  // localStorage is only the fallback when store.js is missing.
   const LS = {
-    get(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
-    set(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } },
+    get(k) { if (SC.store) return tryf('store.get', () => SC.store.getRaw(k), null); try { return window.localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { if (SC.store) { tryf('store.set', () => SC.store.setRaw(k, v)); return; } try { window.localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } },
   };
+  // feature modules (js/mods.js): main calls their hooks at fixed points; all calls are guarded
+  const mods = (hook, ...a) => { if (SC.mods) SC.mods.call(hook, ...a); };
+  const modsFirst = (hook, ...a) => (SC.mods ? SC.mods.first(hook, ...a) : null);
   const K_CHAR = 'studycafe.v2.char', K_FOCUS = 'studycafe.v2.focus', K_PREF = 'studycafe.v2.pref', K_BEANS = 'studycafe.v3.beans';
   const K_WEEK = 'studycafe.v4.week', K_STREAK = 'studycafe.v4.streak', K_OWN = 'studycafe.v4.owned';
   // local calendar helpers: weeks start on Monday, a streak day needs 10 focus minutes
@@ -309,6 +314,7 @@ window.SC = window.SC || {};
       else if (it.kind === 'vending') openVend();
       else if (it.kind === 'whiteboard') openBoard(it);
       else if (it.kind === 'alarm') pressAlarm();
+      else if (modsFirst('interact', it)) { /* a feature module handled it */ }
       else toast(interLine(it));
     }
   }
@@ -557,7 +563,7 @@ window.SC = window.SC || {};
 
   /* ================================ me ================================ */
   let draft = { name: '', look: null };
-  (function loadChar() {
+  function loadSaved() {                    // runs at boot, once SC.store has this player's data
     let saved = null; try { saved = JSON.parse(LS.get(K_CHAR) || 'null'); } catch (e) { saved = null; }
     draft.name = saved && typeof saved.name === 'string' ? cleanText(saved.name, 20) : '';
     try { const o = JSON.parse(LS.get(K_OWN) || '[]'); if (Array.isArray(o)) for (const k of o.slice(0, 200)) if (typeof k === 'string' && shopItemOf(k)) owned.add(k); } catch (e) { /* */ }
@@ -569,7 +575,7 @@ window.SC = window.SC || {};
     lastRank = rankOf(focusSec / 60);
     beanM = Math.floor(focusSec / 60);
     try { const b = JSON.parse(LS.get(K_BEANS) || 'null'); if (b && isFinite(+b.b) && isFinite(+b.m)) { beans = clamp(Math.floor(+b.b), 0, 1e7); beanM = Math.min(beanM, clamp(Math.floor(+b.m), 0, 1e7)); } } catch (e) { /* */ }
-  })();
+  }
   const saveBeans = () => LS.set(K_BEANS, JSON.stringify({ b: beans, m: beanM }));
   const saveCal = () => { LS.set(K_WEEK, JSON.stringify({ wk: weekId, s: Math.floor(weekSec) })); LS.set(K_STREAK, JSON.stringify({ n: streak.n, last: streak.last, day: streak.day, ds: Math.floor(streak.daySec) })); };
   const saveFocus = () => { LS.set(K_FOCUS, JSON.stringify({ sec: Math.floor(focusSec) })); saveBeans(); saveCal(); };
@@ -593,6 +599,7 @@ window.SC = window.SC || {};
       rollCal(true); me.wk = Math.floor(weekSec / 60); me.sk = curStreak();
       const [cx, cy] = SC.iso(me.x, me.y, 24); camX = cx; camY = cy;
       addLog('', 'You walked into the cafe. Pick a seat, order a coffee, get studying.', { sys: true });
+      mods('enter', me);
     } else { me.name = name; me.look = draft.look; }
     $('create').hidden = true;
     lastSent = ''; pushPresence(true); hudAll();
@@ -613,13 +620,13 @@ window.SC = window.SC || {};
     pushPresence(true);
   }
   function onSlept(e) {
-    if (e === me) { if (me.loggingOff) { me.loggingOff = false; showSlept(true); } pushPresence(true); hudAll(); }
+    if (e === me) { if (me.loggingOff) { me.loggingOff = false; showSlept(true); } pushPresence(true); hudAll(); mods('slept', me); }
   }
   function logOff() {
     if (!me) return;
     if (me.pose === 'sleep') { showSlept(true); return; }
     closeMenu();
-    const b = freeBed(me);
+    const pb = modsFirst('pickBed', me), b = pb && !bedUser(pb, me) ? pb : freeBed(me);
     if (!b || !goBed(me, b)) { toast('No free bed right now.'); return; }
     me.loggingOff = true; say(me, 'logging off, good night!');
     const off = $('off'); off.disabled = true; off.textContent = 'Walking to bed…';
@@ -633,6 +640,7 @@ window.SC = window.SC || {};
   function wake() {
     showSlept(false);
     if (me && (me.pose === 'sleep' || me.bed)) { getUp(me); say(me, 'morning! back to work'); }
+    if (me) mods('woke', me);
   }
 
   /* ================================ modes / focus / ranks ================================ */
@@ -714,6 +722,7 @@ window.SC = window.SC || {};
     if (wb.e || wb.next > 1) c.wb = wbPresence();
     if (zmOn()) c.zm = zm.start;
     if (zm.kill) c.zk = zm.kill;             // once you've drawn, keep sending it so undo and clears reach everyone
+    mods('presence', c);
     if (gift.acks.size) c.ga = [...gift.acks.values()].slice(-8).map((a) => [a[0], a[1]]);
     if (dm.ok) {
       c.pk = dm.pk;
@@ -810,6 +819,7 @@ window.SC = window.SC || {};
       e.lastMt = d.mt;
       if (e.seenFirst) { const m = cleanText(d.m, 120); if (m) { e.msg = m; e.msgT = clock; addLog(name, m, { other: true }); } }
     }
+    mods('peer', e, d, pres);
     e.seenFirst = true;
     gcall('ingest', pid, gp);
   }
@@ -827,6 +837,7 @@ window.SC = window.SC || {};
       if (!walk(Math.floor(g.x), Math.floor(g.y))) { g.x = SPAWN[0]; g.y = SPAWN[1]; }
       const b = freeBed(g); if (b) goBed(g, b);
     }
+    mods('peerLeft', e, g);
     addLog('', e.name + ' logged off and is heading to bed', { sys: true });
     dm.out = dm.out.filter((o) => o.to !== pid);
     for (const o of gift.out.filter((q) => q.to === pid)) giftBack(o, e.name + ' left before getting it.');
@@ -935,7 +946,9 @@ window.SC = window.SC || {};
       if (e.pose === 'sleep' && e.bed) sleepers.set(e.bed.id, { look: e.look });
     }
     const gk = gcall('tableKinds');
-    return { viewer: me ? { x: me.x, y: me.y } : null, sitters, sleepers, games: gk instanceof Map ? gk : new Map(), board: wb.tex };
+    const state = { viewer: me ? { x: me.x, y: me.y } : null, sitters, sleepers, games: gk instanceof Map ? gk : new Map(), board: wb.tex };
+    mods('worldState', state);
+    return state;
   }
   function fallbackPerson(c, px, py, e, sit) {
     const L = e.look || {}, P = SC.px, top = sit ? py - 12 - 30 : py - 46;
@@ -947,7 +960,8 @@ window.SC = window.SC || {};
     for (const e of ents.values()) { if (e.seat) s.add(String(e.seat.id)); if (e.goal && e.goal.type === 'seat' && e.goal.seat) s.add(String(e.goal.seat.id)); }
     return s;
   }
-  function charDrawables(list) {
+  function charDrawables(list, state) {
+    mods('drawables', list, state);
     if (SC.pets) tryf('pets.draw', () => SC.pets.drawables(list));
     tryf('zm.draw', () => zmDrawables(list));
     const hasChars = SC.chars && typeof SC.chars.drawCharacter === 'function';
@@ -1027,10 +1041,11 @@ window.SC = window.SC || {};
     const state = buildState();
     let list = [];
     if (w && typeof w.drawables === 'function') { const r = tryf('world.drawables', () => w.drawables(bctx, wnow, state), null); if (Array.isArray(r)) list = r.filter((it) => it && typeof it.draw === 'function'); }
-    charDrawables(list);
+    charDrawables(list, state);
     list.sort((a, b) => (num(a.d, 0) - num(b.d, 0)) || (num(a.layer, 0) - num(b.layer, 0)));
     for (const it of list) { bctx.save(); try { it.draw(bctx); } catch (e) { warn('drawable', e); } bctx.restore(); }
     if (w && typeof w.drawLighting === 'function') { bctx.save(); tryf('world.drawLighting', () => w.drawLighting(bctx, wnow, view)); bctx.restore(); }
+    if (SC.mods) { bctx.save(); mods('lighting', bctx, view); bctx.restore(); }
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1;
     ctx.drawImage(buf, 0, 0, bufW, bufH, 0, 0, bufW * dS, bufH * dS);
     tryf('overlays', drawOverlays);
@@ -1115,12 +1130,14 @@ window.SC = window.SC || {};
       }
       ctx.globalAlpha = 1;
       top = drawRx(e, sx, top, u);
+      if (SC.mods) { ctx.save(); top = SC.mods.reduce('aboveHead', top, e, ctx, sx, u); ctx.restore(); }
       // chat bubble
       const showMsg = e.msg && clock - e.msgT < 6 && e.pose !== 'sleep' && (e === me || e.kind === 'staff' || mode !== 'focus');
       if (showMsg) bubble(sx, top, e.msg, e.kind === 'staff');
     }
     if (hoverCat && SC.pets) tryf('cat.tag', catTag);
     ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    if (SC.mods) { ctx.save(); mods('overlay', ctx); ctx.restore(); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left'; }
   }
   function catTag() {
     const c = SC.pets.cats().find((q) => q.id === hoverCat); if (!c) return;
@@ -1183,6 +1200,7 @@ window.SC = window.SC || {};
         if (z === 0 && os[0] === i && os[1] === j) consider({ type: 'barista', depth: i + j + 0.5, pri: 1 });
       }
     }
+    mods('hit', wx, wy, consider);
     return best;
   }
   function clickAt(clientX, clientY) {
@@ -1221,6 +1239,7 @@ window.SC = window.SC || {};
     } else if (hit.type === 'cat') petCat(hit.cat);
     else if (hit.type === 'barista') goOrder(me);
     else if (hit.type === 'person') openCard(hit.ent);
+    else if (hit.type === 'mod' && typeof hit.act === 'function') tryf('mod.act', () => hit.act());
     else if (hit.type === 'inter') {
       const it = hit.item; let ap = pt2(it.approach); if (ap) ap = [Math.floor(ap[0]), Math.floor(ap[1])];
       if (!ap || !walk(ap[0], ap[1])) ap = approachOf(it);
@@ -1252,6 +1271,7 @@ window.SC = window.SC || {};
       if (closeGive()) return;
       if (closeReactPick()) return;
       if (closeBoard()) return;
+      if (modsFirst('escape')) return;
       if (cardFor) { closeCard(); return; }
       if (!$('order').hidden || !$('vend').hidden) { closeMenu(); return; }
       if (!$('dm').hidden) { closeDm(); return; }
@@ -1262,6 +1282,7 @@ window.SC = window.SC || {};
     if (typing || !$('create').hidden || sleptOpen) return;
     if (ev.target && ev.target.closest && ev.target.closest('#gamePanel')) return;
     if (MOVE_KEYS.includes(k)) { keys.add(k); ev.preventDefault(); return; }
+    if (modsFirst('key', k, ev)) { ev.preventDefault(); return; }
     if (/^[1-8]$/.test(k) && !ev.ctrlKey && !ev.metaKey && !ev.altKey && me) { react(REACTS[+k - 1].id); ev.preventDefault(); return; }
     if (k === 'enter' && !(ev.target && ev.target.tagName === 'BUTTON')) { ev.preventDefault(); openChat(); }
   });
@@ -2246,6 +2267,7 @@ window.SC = window.SC || {};
     if (hudT > 0.25) { hudT = 0; tryf('hud', () => { hudTimer(); hudRank(); renderWho(); hudStatus(); if (cardFor) placeCard(); if (isMobile()) layoutFree(); }); tryf('ambience', ambTick); tryf('gifts', giftTick); tryf('rx', rxTick); tryf('items', () => renderItems(false)); tryf('wb.walk', wbWalkAway); }
     tryf('wb', wbTick);
     tryf('zm', () => zmTick(dt));
+    mods('step', dt);
   }
   let lastTs = 0;
   function frame(ts) {
@@ -2529,12 +2551,14 @@ window.SC = window.SC || {};
 
   /* ================================ boot ================================ */
   function boot() {
+    tryf('loadSaved', loadSaved);
     tryf('indexWorld', indexWorld);
     resize(); window.addEventListener('resize', resize);
     buildMenu();
     setupGames();
     tryf('barista', setupBarista);
     tryf('bots', setupBots);
+    mods('init', API);
     setMode('chill', true);
     hudAll();
     if (draft.name) { enter(draft.name); } else openCreator();
@@ -2547,8 +2571,31 @@ window.SC = window.SC || {};
     window.requestAnimationFrame(frame);
   }
 
+  /* ================================ API for feature modules ================================ */
+  // Passed to every mod's init(api) and available as SC.main.api. Getters read live state.
+  const API = {
+    get me() { return me; }, get ents() { return ents; }, get clock() { return clock; }, get mode() { return mode; },
+    get focusSec() { return focusSec; }, get sessionSec() { return sessionSec; }, get weekSec() { return weekSec; }, get weekId() { return weekId; },
+    get streak() { return curStreak(); }, get beans() { return beans; },
+    addBeans(n) { n = Math.floor(+n || 0); if (!n) return beans; beans = clamp(beans + n, 0, 1e7); saveBeans(); hudBeans(); return beans; },
+    spendBeans(n) { n = Math.floor(+n || 0); if (n < 0 || beans < n) return false; beans -= n; saveBeans(); hudBeans(); return true; },
+    get room() { return room; }, get myPeer() { return myPeer; }, get connected() { return connected; }, get sleptOpen() { return sleptOpen; },
+    get MW() { return MW; }, get MH() { return MH; }, get spawn() { return SPAWN; },
+    seats: () => SEATS, beds: () => BEDS, gameTables: () => GTABLES, inters: () => INTER, barista: () => BAR,
+    seatById: (id) => seatById.get(String(id)) || null, bedById: (id) => bedById.get(String(id)) || null,
+    walk, findPath, approachOf, zoneAt, zoneId: (s) => zid(s),
+    routeTo: (e, i, j, goal) => routeTo(e, i, j, goal || null), goSeat, goBed, getUp, placeBed, placeSeat, freeBed, seatUser, bedUser, mkEnt, lookOf,
+    toast, say, addLog, pushPresence, react: (id) => react(id), people: () => people(), cleanText, rankOf, RANKS,
+    gcall, openCreator, setMode, logOff, wake, saveFocus: () => saveFocus(),
+    get cv() { return cv; }, get ctx() { return ctx; }, get bctx() { return bctx; },
+    get x0() { return x0; }, get y0() { return y0; }, get dS() { return dS; }, get dpr() { return dpr; }, get zoom() { return zoom; },
+    toScr: (wx, wy) => toScr(wx, wy), screenToWorldPx: (cx, cy) => screenToWorldPx(cx, cy), pxBox, bubble, isMobile: () => isMobile(),
+    PXF, BODYF, reduceMotion, $, clamp, warn,
+  };
+
   /* ================================ public + test hook ================================ */
   SC.main = {
+    api: API,
     _test: {
       step(dt, n) { dt = dt || 1 / 30; n = n || 1; for (let k = 0; k < n; k++) step(dt); },
       skip(sec, dt) { dt = dt || 1 / 20; const n = Math.ceil(sec / dt); for (let k = 0; k < n; k++) step(dt); },
@@ -2585,5 +2632,8 @@ window.SC = window.SC || {};
       streak, get weekSec() { return weekSec; }, get weekId() { return weekId; }, setWeek(id, sec) { weekId = id; weekSec = sec; }, rollCal, curStreak, hudRank() { rankKey = ''; hudRank(); },
     },
   };
-  if (document.getElementById('side') || document.readyState !== 'loading') boot(); else document.addEventListener('DOMContentLoaded', boot);
+  const start = () => {                    // the login screen (store not ready yet) holds the boot until the player is in
+    if (SC.store && SC.store.isReady === false && typeof SC.store.ready === 'function') SC.store.ready().then(boot, boot); else boot();
+  };
+  if (document.getElementById('side') || document.readyState !== 'loading') start(); else document.addEventListener('DOMContentLoaded', start);
 })(window.SC);

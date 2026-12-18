@@ -1,0 +1,28 @@
+<!DOCTYPE html><html><body style="margin:0;background:#2a1d17">
+<canvas id="o" style="image-rendering:pixelated"></canvas>
+<script src="../js/core.js"></script><script src="../js/chars.js"></script>
+<script>
+const b=document.createElement('canvas');b.width=440;b.height=300;const c=b.getContext('2d');c.imageSmoothingEnabled=false;
+c.fillStyle='#8a6a4a';c.fillRect(0,0,440,300);
+const L=SC.chars.randomLook();L.body='f';
+for(let d=0;d<8;d++)SC.chars.drawCharacter(c,L,25+d*30,60,{pose:'stand',dir:d,t:0});
+for(let f=0;f<8;f++)SC.chars.drawCharacter(c,L,270+f*20,60,{pose:'stand',dir:7,moving:true,t:f*0.09});
+// sit 4 facings with chair + table
+const F=['S','E','N','W'];F.forEach((fc,k)=>{const ox=1.5+k*3,oy=3.5-k*3;
+ c.save();
+ const [px,py]=SC.iso(ox+.5,oy+.5);const T=[140,80];c.translate(T[0],T[1]);
+ const v=SC.FACE_VEC[fc];
+ SC.px.box(c,ox+v[0]+.15,oy+v[1]+.15,.7,.7,20,0,'#7a5236');
+ SC.px.box(c,ox+.25,oy+.25,.5,.5,12,0,'#a26a3e');
+ SC.chars.drawCharacter(c,L,px,py,{pose:'sit',dir:SC.FACE[fc],seatZ:12,t:0,holding:null});
+ c.restore();});
+for(let k=0;k<10;k++){const l=SC.chars.randomLook();SC.chars.drawCharacter(c,l,25+k*40,290,{pose:'stand',dir:k%8,t:0,holding:k==3?'cup':null});}
+// beds
+c.save();c.translate(330,140);
+SC.px.box(c,0.08,0.08,.84,1.84,13,0,'#6b4630',{top:'#efe9df'});SC.px.box(c,.2,.14,.6,.3,4,13,'#fbf8f2');
+const [hx,hy]=SC.iso(.5,.3);SC.chars.drawLying(c,L,hx,hy,{dir:'S',z:13,t:0});
+SC.px.box(c,2.08,0.08,1.84,.84,13,0,'#6b4630',{top:'#efe9df'});
+const [hx2,hy2]=SC.iso(2.3,.5);SC.chars.drawLying(c,SC.chars.randomLook(),hx2,hy2,{dir:'E',z:13,t:0});
+c.restore();
+const o=document.getElementById('o');o.width=1320;o.height=900;const oc=o.getContext('2d');oc.imageSmoothingEnabled=false;oc.drawImage(b,0,0,1320,900);
+</script></body></html>
