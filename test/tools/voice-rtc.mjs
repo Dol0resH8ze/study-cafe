@@ -1,6 +1,7 @@
 // Real WebRTC check for voice chat (owner: VOICE agent): two cafe pages in one headless Chrome with a fake microphone,
 // signaling over a BroadcastChannel, audio over real RTCPeerConnections (loopback host candidates are enough).
-// usage: node test/tools/voice-rtc.mjs   -> one PASS / FAIL line per check, exit code 1 on any failure
+// usage: node test/tools/voice-rtc.mjs [supabase]   -> one PASS / FAIL line per check, exit code 1 on any failure
+//   supabase: signal through the production Supabase transport on a stand-in client (BroadcastChannel inside)
 // Checks: both connect (perfect negotiation through the glare of both calling at once) and each hears the other
 // (non-zero level on the remote stream), walking out of range hangs up and walking back reconnects, Focus mode
 // silences (mic off, voices muted, no redial), leaving voice hangs up on the other side.
@@ -12,6 +13,7 @@ import { join, extname, dirname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 
+const SUPA = process.argv.includes('supabase');
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 execFileSync('python3', [join(ROOT, 'test', 'tools', 'gen-real.py')]);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml' };
@@ -67,7 +69,9 @@ const none = (s) => !!(s.conns && Object.keys(s.conns).length === 0);
 
 try {
   const room = Math.random().toString(36).slice(2, 7);
-  const A = await page(`id=pA&other=pB&room=${room}`), B = await page(`id=pB&other=pA&room=${room}`);
+  const tr = SUPA ? '&tr=supa' : '';
+  console.log('     signaling: ' + (SUPA ? 'Supabase transport (stand-in client)' : 'BroadcastChannel transport'));
+  const A = await page(`id=pA&other=pB&room=${room}${tr}`), B = await page(`id=pB&other=pA&room=${room}${tr}`);
   const ready = await until(async () => (await A.ev('!!window.vcrtc')) && (await B.ev('!!window.vcrtc')), 20000);
   check('pagesReady', ready);
   await A.ev('vcrtc.start()'); await B.ev('vcrtc.start()');
@@ -121,6 +125,10 @@ try {
   const left = await until(async () => { a = await A.st(); b = await B.st(); return a.st === 'off' && none(b); }, 8000);
   check('leaveHangsUp', left && a.audio === 0 && b.audio === 0, { a, b: b.conns });
 
+  if (SUPA) {
+    check('supabaseChannel', a.ch === 'studycafe-voice:rtc' + room, a.ch);
+    check('signalRateLimited', a.burst <= 10 && b.burst <= 10 && a.sent > 0, { a: [a.sent, a.burst], b: [b.sent, b.burst] });
+  }
   for (const [n, s] of [['A', A], ['B', B]]) for (const l of s.logs) if (/EXC|Error|\[voice\]|\[mod|DRIVE fail/.test(l)) console.log('     log ' + n + ': ' + String(l).slice(0, 240));
 } catch (e) { fails++; console.log('FAIL ' + (e && e.stack || e)); }
 console.log('voice-rtc: ' + (fails ? fails + ' failure(s)' : 'all passed'));

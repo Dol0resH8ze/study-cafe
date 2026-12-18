@@ -245,8 +245,27 @@
      test/tools/voice-rtc.mjs opens two of these (?id=pA&other=pB and the reverse) in one Chrome with a fake mic and
      drives them through window.vcrtc. Signaling goes over a BroadcastChannel, audio over real RTCPeerConnections. */
   function scRtc() {
-    const q = new URLSearchParams(location.search), id = q.get('id'), other = q.get('other');
-    VT.setup({ net: { room: 'rtc' + (q.get('room') || ''), id, config: {} }, transport: 'broadcast' });
+    const q = new URLSearchParams(location.search), id = q.get('id'), other = q.get('other'), room = 'rtc' + (q.get('room') || '');
+    const sends = [];
+    if (q.get('tr') === 'supa') {           // the production transport on a stand-in Supabase client (BroadcastChannel inside)
+      const client = {
+        channel(name, o) {
+          const bc = new BroadcastChannel('fake-supa:' + name), subs = [];
+          const ch = {
+            name, opts: o, bc,
+            on(type, f, cb) { if (type === 'broadcast') subs.push([f.event, cb]); return ch; },
+            subscribe(cb) { setTimeout(() => cb('SUBSCRIBED'), 40); return ch; },
+            send(m) { sends.push(Date.now()); bc.postMessage({ event: m.event, payload: m.payload }); return Promise.resolve('ok'); },
+          };
+          bc.onmessage = (ev) => { for (const [e, cb] of subs) if (e === ev.data.event) cb({ type: 'broadcast', event: e, payload: ev.data.payload }); };
+          window.__vcChannel = name;
+          return ch;
+        },
+        removeChannel(ch) { ch.bc.close(); },
+      };
+      VT.setup({ net: { room, id, config: {}, client: () => Promise.resolve(client) } });
+    } else VT.setup({ net: { room, id, config: {} }, transport: 'broadcast' });
+    const burst = () => { let m = 0; for (let i = 0, j = 0; i < sends.length; i++) { while (sends[i] - sends[j] >= 1000) j++; m = Math.max(m, i - j + 1); } return m; };
     const big = longest(), a = big.a, used = new Set([a.join()]);
     const spots = { near: [a, at(big.L, a[0], a[1], 2, used)], far: at(big.L, a[0], a[1], 15, used) };
     const mine = id < other ? 0 : 1;
@@ -269,7 +288,7 @@
       state() {
         const s = VT.summary();
         return JSON.stringify({ st: s.st, paused: s.paused, mic: s.mic, master: s.master, actx: VT.actx && VT.actx.state, conns: s.conns, max,
-          audio: document.querySelectorAll('#vcAudio audio').length, hidden: document.hidden });
+          audio: document.querySelectorAll('#vcAudio audio').length, hidden: document.hidden, ch: window.__vcChannel || '', sent: sends.length, burst: burst() });
       },
     };
     log('rtc-ready', id);
