@@ -1,1 +1,22 @@
-/* Study Cafe: house styles (owner: WORLD agent). */
+/* Study Cafe: house styles (owner: WORLD agent): the "Decorate my bed" button and panel. */
+.bedbtn{position:fixed;left:72px;bottom:84px;z-index:5;padding:9px 12px;font-size:13px;background:var(--panel2);box-shadow:0 3px 0 rgba(0,0,0,.35)}
+.bedbtn[hidden],.bedp[hidden]{display:none}
+.bedp{position:fixed;left:72px;bottom:84px;z-index:6;width:300px;max-height:calc(100vh - 120px);overflow:auto;padding:12px 14px}
+.bedp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+.bedp-head h2{margin:0}
+.bedp .x{min-width:32px;padding:4px 8px;font-size:18px}
+.bedp-top{display:flex;gap:10px;align-items:center;margin:4px 0 8px}
+.bedp-prev{width:72px;height:84px;image-rendering:pixelated;border:2px solid var(--edge);border-radius:6px;flex:none;background:#2a1e18}
+.bedp-note{margin:0;font-size:13px;color:var(--mute)}
+.bedp h3{margin:8px 0 6px}
+.bedp-sw,.bedp-po{display:flex;flex-wrap:wrap;gap:6px}
+.bedp .sw{width:28px;height:28px;min-height:0;padding:0;border-radius:6px;border:2px solid var(--edge)}
+.bedp .po{width:40px;height:56px;min-height:0;padding:3px;display:flex;align-items:center;justify-content:center;font:600 11px var(--body);color:var(--mute)}
+.bedp .po canvas{width:32px;height:48px;image-rendering:pixelated}
+.bedp .sw.on,.bedp .po.on{outline:2px solid var(--ora);outline-offset:1px}
+.bedp-act{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.bedp-act button{padding:9px 12px}
+@media (max-width:760px){
+  .bedbtn{left:8px;bottom:auto;top:64px}
+  .bedp{left:8px;right:8px;width:auto;bottom:auto;top:60px;max-height:60vh}
+}

@@ -4,9 +4,14 @@ window.SC = window.SC || {};
 (function (SC) {
   'use strict';
   const P = SC.px, Z = SC.Z, isoF = SC.isoF, iso = SC.iso;
-  const W = 40, H = 29;
-  const idx = (i, j) => j * W + i;
+  const W = 40, H = 29;                          // the building (ground floor)
+  // The attic (floor 1) is its own walled-off region of the tile grid, east of everything drawn downstairs; the grid
+  // is GW x GH. inb() still means "inside the building"; inA() is the attic; ing() is either.
+  const AX0 = 54, AY0 = 4, AW = 14, AD = 9, GW = AX0 + AW, GH = H;
+  const idx = (i, j) => j * GW + i;
   const inb = (i, j) => i >= 0 && j >= 0 && i < W && j < H;
+  const inA = (i, j) => i >= AX0 && j >= AY0 && i < AX0 + AW && j < AY0 + AD;
+  const ing = (i, j) => inb(i, j) || inA(i, j);
 
   /* ------------------------------------------------------------------ zones */
   const ZONES = [null,
@@ -18,31 +23,30 @@ window.SC = window.SC || {};
     { id: 'hall', name: 'Hall', quiet: false },
     { id: 'lobby', name: 'Lobby', quiet: false },
     { id: 'garden', name: 'Garden', quiet: false },
-    { id: 'board', name: 'Whiteboard Room', quiet: false }];
+    { id: 'attic', name: 'The Attic', quiet: true }];
   ZONES.forEach((z) => z && Object.freeze(z));
   const ZC = 1, ZL = 2, ZA = 3, ZT = 4, ZD = 5, ZH = 6, ZB = 7, ZG = 8, ZW = 9;
-  const zone = new Uint8Array(W * H);
-  const kind = new Uint8Array(W * H);          // 0 floor, 1 wall, 2 furniture, 3 staff-only, 4 door
+  const zone = new Uint8Array(GW * GH);
+  const kind = new Uint8Array(GW * GH);          // 0 floor, 1 wall, 2 furniture, 3 staff-only, 4 door
   const K_FLOOR = 0, K_WALL = 1, K_BLOCK = 2, K_STAFF = 3, K_DOOR = 4;
   const fillZone = (z, i0, j0, i1, j1) => { for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) zone[idx(i, j)] = z; };
   fillZone(ZL, 0, 0, 9, 12); fillZone(ZC, 11, 0, 26, 12); fillZone(ZD, 28, 0, 39, 12);
   fillZone(ZH, 0, 14, 39, 17); fillZone(ZB, 12, 18, 17, 28);
-  fillZone(ZT, 0, 19, 10, 28); fillZone(ZA, 19, 19, 30, 28); fillZone(ZG, 32, 19, 39, 28); fillZone(ZW, 36, 19, 39, 22);
+  fillZone(ZT, 0, 19, 10, 28); fillZone(ZA, 19, 19, 30, 28); fillZone(ZG, 32, 19, 39, 28);
   const wallLine = (i0, j0, i1, j1) => { for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { kind[idx(i, j)] = K_WALL; zone[idx(i, j)] = 0; } };
   wallLine(0, 13, 39, 13); wallLine(10, 0, 10, 12); wallLine(27, 0, 27, 12);
   wallLine(0, 18, 11, 18); wallLine(18, 18, 39, 18);
   wallLine(11, 19, 11, 28); wallLine(18, 19, 18, 28); wallLine(31, 19, 31, 28);
-  wallLine(35, 19, 35, 23); wallLine(36, 23, 39, 23);          // small whiteboard room in the garden's corner
   const DOORS = [[4, 13, ZL], [5, 13, ZL], [17, 13, ZC], [18, 13, ZC], [19, 13, ZC], [33, 13, ZD], [34, 13, ZD],
     [10, 8, ZC], [10, 9, ZC], [5, 18, ZT], [6, 18, ZT], [11, 23, ZT], [11, 24, ZT],
-    [27, 18, ZA], [28, 18, ZA], [18, 23, ZA], [18, 24, ZA], [33, 18, ZG], [34, 18, ZG], [37, 18, ZW], [38, 18, ZW]];
+    [27, 18, ZA], [28, 18, ZA], [18, 23, ZA], [18, 24, ZA], [33, 18, ZG], [34, 18, ZG]];
   for (const [i, j, z] of DOORS) { kind[idx(i, j)] = K_DOOR; zone[idx(i, j)] = z; }
   const isWallT = (i, j) => inb(i, j) && kind[idx(i, j)] === K_WALL;
   const isDoorT = (i, j) => inb(i, j) && kind[idx(i, j)] === K_DOOR;
   const ENTRANCE = [14, 16];                     // gap in the south outer wall (x range)
 
   /* ------------------------------------------------------------------ placement */
-  const OB = [], occ = new Array(W * H).fill(null);
+  const OB = [], occ = new Array(GW * GH).fill(null);
   function put(t, i, j, o) {
     const ob = Object.assign({ t, i, j, w: 1, h: 1, v: 0, f: 'S' }, o || {});
     OB.push(ob);
@@ -104,8 +108,9 @@ window.SC = window.SC || {};
   deco(10, 7, 'x', 'sconce'); deco(10, 10, 'x', 'hang', 1); deco(10, 11, 'x', 'sconce'); deco(10, 12, 'x', 'hang', 3);
 
   /* ===== LIBRARY  i 0..9, j 0..12  (cosier: two reading tables, four desks, a window nook) */
-  for (const i of [0, 1, 2, 7, 8, 9]) put('shelf', i, 0, { f: 'S', v: i, ladder: i === 1 });
-  for (const j of [1, 2, 3, 10, 11, 12]) put('shelf', 0, j, { f: 'E', v: 50 + j });
+  for (const i of [0, 1, 2, 7]) put('shelf', i, 0, { f: 'S', v: i, ladder: i === 1 });
+  for (const j of [1, 2, 10, 11, 12]) put('shelf', 0, j, { f: 'E', v: 50 + j });
+  put('secret', 0, 3, { f: 'E', v: 53, free: true });       // the bookcase with one book sticking out (stairs to the attic)
   put('plantTall', 3, 0, { v: 2 }); put('plantTall', 6, 0, { v: 0 }); put('plant', 4, 0, { v: 1 }); put('plant', 5, 0, { v: 3 });
   seat('armchair', 4, 1, 'S', { v: 4 }); seat('armchair', 5, 1, 'S', { v: 4 });
   for (const x0 of [2, 6]) for (let k = 0; k < 3; k++) {
@@ -115,8 +120,8 @@ window.SC = window.SC || {};
   }
   put('lampFloor', 0, 4); seat('armchair', 0, 6, 'E', { v: 0 }); put('globe', 0, 8);
   for (const x of [2, 4, 6, 8]) { put('desk', x, 9, { tz: Z.desk, v: x }); seat('chair', x, 10, 'N', { study: true, v: 3 }); }
-  seat('armchair', 9, 11, 'W', { v: 3 }); put('sidetable', 9, 12, { lamp: true }); put('plantTall', 9, 1, { v: 1 });
-  inter('bookshelf', 'Bookshelf', 1, 0, [1, 1]); inter('bookshelf', 'Bookshelf', 8, 0, [8, 1]); inter('bookshelf', 'Bookshelf', 0, 2, [1, 2]);
+  seat('armchair', 9, 11, 'W', { v: 3 }); put('sidetable', 9, 12, { lamp: true });
+  inter('bookshelf', 'Bookshelf', 1, 0, [1, 1]); inter('bookshelf', 'Bookshelf', 7, 0, [7, 1]); inter('bookshelf', 'Bookshelf', 0, 2, [1, 2]);
 
   /* ===== DORM  i 28..39, j 0..12 */
   [28, 30, 32, 34, 36, 38].forEach((x) => bed(x, 0, 'S')); [29, 33, 37].forEach((x) => put('nightstand', x, 0));
@@ -125,7 +130,7 @@ window.SC = window.SC || {};
   run('divider', 32, 6, 'x', 7);
   [32, 34, 36, 38].forEach((x) => bed(x, 7, 'S')); put('nightstand', 33, 7); put('nightstand', 37, 7);
   put('plant', 39, 12, { v: 2 }); put('plant', 31, 12, { v: 0 }); put('plant', 39, 6, { v: 1 });
-  deco(27, 1, 'x', 'hang', 2); deco(27, 10, 'x', 'hang', 0); deco(27, 3, 'x', 'frame', 3); deco(27, 8, 'x', 'frame', 4); deco(27, 6, 'x', 'sconce'); deco(27, 11, 'x', 'sconce');
+  deco(27, 1, 'x', 'hang', 2); deco(27, 10, 'x', 'hang', 0); deco(27, 3, 'x', 'frame', 3); deco(27, 8, 'x', 'frame', 4); deco(27, 5, 'x', 'sconce'); deco(27, 12, 'x', 'sconce');
 
   /* ===== HALL  i 0..39, j 14..17 */
   put('plantTall', 0, 14, { v: 0 }); run('bench', 1, 14, 'x', 2, { f: 'S' }); put('plant', 7, 14, { v: 1 });
@@ -176,29 +181,56 @@ window.SC = window.SC || {};
   deco(30, 18, 'y', 'poster', 1);
   deco(18, 20, 'x', 'poster', 5); deco(18, 26, 'x', 'neon', 2); deco(18, 27, 'x', 'poster', 4);
 
-  /* ===== GARDEN  i 32..39, j 19..28 minus the whiteboard room  (outdoors: patio tables, a tree, flower beds) */
+  /* ===== GARDEN  i 32..39, j 19..28  (outdoors: patio tables, a tree, flower beds, a lantern-lit bench nook) */
   put('ptable', 33, 21, { tz: Z.table, v: 0 }); seat('chair', 33, 20, 'S', { study: true, v: 10 }); seat('chair', 33, 22, 'N', { study: true, v: 10 });
   put('ptable', 37, 26, { tz: Z.table, v: 1 }); seat('chair', 37, 25, 'S', { study: true, v: 11 }); seat('chair', 37, 27, 'N', { study: true, v: 11 });
   run('planter', 32, 24, 'y', 4, { f: 'E' }); put('glamp', 34, 23); put('birdbath', 34, 26); put('glamp', 39, 25);
   put('tree', 39, 24, { v: 0 }); run('bench', 39, 27, 'y', 2, { f: 'W' });
   deco(32, 18, 'y', 'ivy', 0);
   deco(31, 20, 'x', 'ivy', 2); deco(31, 23, 'x', 'sconce'); deco(31, 27, 'x', 'ivy', 3);
-  deco(36, 23, 'y', 'ivy', 1); deco(38, 23, 'y', 'sconce');
 
-  /* ===== WHITEBOARD ROOM  i 36..39, j 19..22  (small: one rolling board, a few seats) */
-  put('wboard', 36, 20, { h: 2, f: 'E' });
-  inter('whiteboard', 'Whiteboard', 36, 20, [37, 20]); inter('whiteboard', 'Whiteboard', 36, 21, [37, 21]);
-  seat('stool', 38, 20, 'W', { v: 0 }); seat('stool', 38, 21, 'W', { v: 1 });
-  put('plant', 36, 19, { v: 2 }); put('sidetable', 39, 22, { lamp: true });
-  deco(36, 18, 'y', 'frame', 2); deco(39, 18, 'y', 'clock'); deco(35, 19, 'x', 'notice', 5); deco(35, 22, 'x', 'sconce');
+  // the garden's quiet corner (where the whiteboard room was): a bench under the ivy, a lantern, pots of herbs
+  run('bench', 37, 19, 'x', 2, { f: 'S' }); put('glamp', 36, 19); put('plantTall', 39, 19, { v: 1 }); put('plant', 39, 21, { v: 3 });
+  run('planter', 36, 22, 'x', 3, { f: 'S' });
+  deco(36, 18, 'y', 'ivy', 1); deco(38, 18, 'y', 'sconce'); deco(39, 18, 'y', 'ivy', 0);
+
+  /* ===== LIBRARY WHITEBOARD  (wall-mounted in the library's north-east corner, two chairs facing it) */
+  put('wboardw', 8, 0, { w: 2, f: 'S' });
+  inter('whiteboard', 'Whiteboard', 8, 0, [8, 1]); inter('whiteboard', 'Whiteboard', 9, 0, [9, 1]);
+  seat('chair', 8, 3, 'N', { v: 3 }); seat('chair', 9, 3, 'N', { v: 3 });
+  inter('secret', 'Bookshelf', 0, 3, [1, 3]);
+
+  /* ===== THE ATTIC  i AX0..AX0+13, j AY0..AY0+8  (second floor under a pitched roof: one big secret study table) */
+  fillZone(ZW, AX0, AY0, AX0 + AW - 1, AY0 + AD - 1);
+  const at = (t, u, v, o) => put(t, AX0 + u, AY0 + v, o);
+  // the back row sits under the low eaves: trunks, crates, books and plants (nobody stands there)
+  [['plant', { v: 1 }], ['trunk', { v: 0 }], ['crate', { v: 0 }], ['trunk', { v: 1 }], ['bookpile', { v: 0 }], ['plant', { v: 3 }], ['trunk', { v: 2 }],
+    ['crate', { v: 1 }], ['bookpile', { v: 1 }], ['trunk', { v: 0 }], ['plant', { v: 2 }], ['crate', { v: 2 }]].forEach(([t, o], u) => at(t, u, 0, o));
+  for (let u = 12; u < AW; u++) kind[idx(AX0 + u, AY0)] = K_BLOCK;
+  // the stairwell comes up in the north-east corner; you step off it facing the table
+  at('stairs', 12, 1, { h: 3, dd: 2 });
+  inter('stairs', 'Stairs down', AX0 + 12, AY0 + 3, [AX0 + 12, AY0 + 4]);
+  for (const v of [2, 1]) inter('stairs', 'Stairs down', AX0 + 12, AY0 + v, [AX0 + 11, AY0 + v]);
+  // the gable end: bookshelves either side of the round window, a lamp below it
+  at('plant', 0, 1, { v: 0 }); at('shelf', 0, 2, { f: 'E', v: 71 }); at('sidetable', 0, 3, { lamp: true }); at('shelf', 0, 4, { f: 'E', v: 72 });
+  at('crate', 0, 5, { v: 1 }); at('trunk', 0, 6, { v: 2, f: 'E' }); at('plantTall', 0, 7, { v: 2 }); at('plant', 0, 8, { v: 1 });
+  // the big table: six tiles long, twelve study chairs and an armchair at its head
+  for (let k = 0; k < 6; k++) {
+    at('ltable', 4 + k, 4, { tz: Z.desk, ends: (k === 0 ? 'm' : '') + (k === 5 ? 'p' : ''), lamp: k === 1 || k === 4 });
+    seat('chair', AX0 + 4 + k, AY0 + 3, 'S', { study: true, v: 3 }); seat('chair', AX0 + 4 + k, AY0 + 5, 'N', { study: true, v: 3 });
+  }
+  seat('armchair', AX0 + 3, AY0 + 4, 'E', { study: true, v: 4 });
+  // the front (cut-away) side: a few old things along the eaves
+  at('trunk', 3, 8, { v: 1 }); at('plant', 7, 8, { v: 3 }); at('bookpile', 8, 8, { v: 2 }); at('crate', 11, 8, { v: 0 }); at('plantTall', 13, 8, { v: 0 });
+  at('globe', 13, 6); at('lampFloor', 1, 7);
 
   /* ------------------------------------------------------------------ derived data */
-  const walkableT = (i, j) => inb(i, j) && (kind[idx(i, j)] === K_FLOOR || kind[idx(i, j)] === K_DOOR);
+  const walkableT = (i, j) => ing(i, j) && (kind[idx(i, j)] === K_FLOOR || kind[idx(i, j)] === K_DOOR);
   const FV = SC.FACE_VEC;
   for (const ob of OB) {
     if (!ob.seat) continue;
     const s = ob.seat, F = FV[s.facing], fi = s.i + F[0], fj = s.j + F[1];
-    const tob = inb(fi, fj) ? occ[idx(fi, fj)] : null;
+    const tob = ing(fi, fj) ? occ[idx(fi, fj)] : null;
     if (tob && tob.tz && !tob.seat) {
       s.table = { x: s.i + 0.5 + F[0] * 0.8, y: s.j + 0.5 + F[1] * 0.8, z: tob.tz };
       (tob.tseats = tob.tseats || []).push(s);
@@ -603,7 +635,7 @@ window.SC = window.SC || {};
     buildRefl();
     const cv = document.createElement('canvas'); cv.width = FWID; cv.height = FHEI;
     const c = cv.getContext('2d'), img = c.createImageData(FWID, FHEI), D = img.data;
-    const rugAt = new Array(W * H).fill(null).map(() => []);
+    const rugAt = new Array(GW * GH).fill(null).map(() => []);
     for (const r of RUGS) for (let j = Math.max(0, Math.floor(r.y0 - 0.1)); j <= Math.min(H - 1, Math.floor(r.y1 + 0.1)); j++) for (let i = Math.max(0, Math.floor(r.x0 - 0.1)); i <= Math.min(W - 1, Math.floor(r.x1 + 0.1)); i++) rugAt[idx(i, j)].push(r);
     for (let py = 0; py < FHEI; py++) for (let px = 0; px < FWID; px++) {
       const a = (px + FX0 + 0.5) / 24, b = (py + FY0 + 0.5) / 12, x = (a + b) / 2, y = (b - a) / 2;
@@ -722,7 +754,7 @@ window.SC = window.SC || {};
      lit windows; they drop to a low stub only while you are inside the room right behind them.
      The garden edge is a low hedge instead. */
   const WIN_S = { 2: 'w', 5: 'w', 8: 'w', 12: 'w', 17: 'w', 20: 'n', 23: 'n', 26: 'n', 29: 'n' };
-  const WIN_E = { 2: 'd', 6: 'd', 10: 'd', 15: 'w', 16: 'w', 21: 'w' };
+  const WIN_E = { 2: 'd', 6: 'd', 10: 'd', 15: 'w', 16: 'w' };
   const GLOW = { w: ['#f8dd9c', '#eaa95c'], n: ['#e9a6e6', '#7d6ae2'], d: ['#dcae7c', '#a8704a'] };
   const CURT = { d: '#7a5a6a' };
   function extWindow(c, ax, k, a0, a1, z0, z1, g, dark, curtain, box) {
@@ -824,7 +856,7 @@ window.SC = window.SC || {};
       if (!s.e) LINE(c, isoF(WT1, n0, h), isoF(WT1, n1, h), CAPE);
     });
   }
-  const SIGNS = { '18,13': 'cup', '5,13': 'book', '34,13': 'moon', '6,18': 'pawn', '28,18': 'pad', '34,18': 'leaf', '38,18': 'board' };
+  const SIGNS = { '18,13': 'cup', '5,13': 'book', '34,13': 'moon', '6,18': 'pawn', '28,18': 'pad', '34,18': 'leaf' };
   function lintelSprite(i, j) {
     const row = conn(i - 1, j) && conn(i + 1, j) && !(conn(i, j - 1) && conn(i, j + 1));
     const sg = SIGNS[i + ',' + j] || '', z = zone[idx(i, j)];
@@ -903,10 +935,10 @@ window.SC = window.SC || {};
 
   /* beds: base (frame, mattress, pillow), made blanket, footboard */
   const QUILT = ['#9c5b52', '#5e6f86', '#6f7d5c', '#b98a5e', '#7a5a7a', '#8a6a4a', '#4f6e78'];
-  function bedSprites(o) {
+  function bedSprites(o, qc) {                     // qc: a chosen blanket colour (decorated beds)
     const S = o.dir === 'S', key = 'bed|' + o.dir + '|' + (o.v % 7);
     const R = (x, y, w, d) => S ? [x, y, w, d] : [y, x, d, w];
-    const fr = ['#6b4630', '#7a5236', '#5c3d2a'][o.v % 3], q = QUILT[o.v % 7];
+    const fr = ['#6b4630', '#7a5236', '#5c3d2a'][o.v % 3], q = qc || QUILT[o.v % 7];
     const bx = (r, h, z0, col, op) => B(c0, r[0], r[1], r[2], r[3], h, z0, col, op);
     let c0 = null;
     const mk = (part, fn) => P.sprite(key + '|' + part, 128, 110, 64, 60, (c) => { c0 = c; fn(c); });
@@ -920,7 +952,7 @@ window.SC = window.SC || {};
         bx(R(0.17, 0.13, 0.66, 0.3), 4, 13, '#f3efe6', { top: '#fffcf4' });
         const p = R(0.2, 0.17, 0.6, 0.02); TOP(c, p[0], p[1], p[0] + p[2], p[1] + p[3], 17, '#e2dccf');
       }),
-      blanket: mk('k', (c) => {
+      blanket: mk('k' + (qc || ''), (c) => {
         bx(R(0.07, 0.5, 0.86, 1.38), 3, 12, q, { top: q });
         for (const yy of [0.8, 1.1, 1.4, 1.7]) { const r = R(0.07, yy, 0.86, 0.025); TOP(c, r[0], r[1], r[0] + r[2], r[1] + r[3], 15, sh(q, -0.18)); }
         for (const xx of [0.36, 0.64]) { const r = R(xx, 0.62, 0.02, 1.26); TOP(c, r[0], r[1], r[0] + r[2], r[1] + r[3], 15, sh(q, -0.12)); }
@@ -1239,6 +1271,18 @@ window.SC = window.SC || {};
     [['#2a2e3a', 0.5], ['#3e5a8e', 0.7], ['#c0453a', 0.9], ['#3f8a55', 1.1]].forEach(([col, y]) => { const a = isoF(0.66, y, 20), b = isoF(0.66, y + 0.12, 20); P.rect(c, b[0], b[1] - 1, Math.max(1, a[0] - b[0]), 1, col); });
     const e = isoF(0.66, 1.4, 20); P.rect(c, e[0] - 2, e[1] - 2, 4, 2, '#3a3f44'); P.rect(c, e[0] - 2, e[1] - 2, 4, 1, '#c9c2b4');
   };
+  DRAW.wboardw = (c) => {
+    // whiteboard hung on the back wall, two tiles wide: aluminium frame, marker tray, a magnet or two
+    const FR = '#9aa1a6', FRD = '#6f767b', SURF = '#eef1ec';
+    B(c, 0.06, 0.0, 1.88, 0.1, 37, 22, FRD, { top: '#c4cacd', left: FRD, right: FR });
+    F(c, 'y', 0.1, 0.06, 1.94, 22, 59, FR); F(c, 'y', 0.1, 0.06, 1.94, 58, 59, '#c4cacd');
+    F(c, 'y', 0.1, 0.11, 1.89, 25, 57, SURF); F(c, 'y', 0.1, 0.11, 1.89, 56, 57, '#d9ded9');
+    for (const x of [0.06, 1.9]) F(c, 'y', 0.1, x, x + 0.04, 22, 59, FRD);
+    B(c, 0.28, 0.1, 1.44, 0.1, 2, 20, '#8a9094', { top: '#a7adb1' });
+    [['#2a2e3a', 0.4], ['#3e5a8e', 0.58], ['#c0453a', 0.76], ['#3f8a55', 0.94]].forEach(([col, x]) => { const a = isoF(x, 0.15, 22), b = isoF(x + 0.12, 0.15, 22); P.rect(c, a[0], a[1] - 1, Math.max(1, b[0] - a[0]), 1, col); });
+    const e = isoF(1.3, 0.15, 22); P.rect(c, e[0] - 2, e[1] - 2, 4, 2, '#3a3f44'); P.rect(c, e[0] - 2, e[1] - 2, 4, 1, '#c9c2b4');
+    for (const [x, z, col] of [[0.2, 55, '#e8643c'], [1.78, 54, '#3f8a55']]) { const q = isoF(x, 0.1, z); P.rect(c, q[0] - 1, q[1] - 1, 2, 2, col); }
+  };
   DRAW.tvstand = (c, o) => {
     const wc = '#4a3a34', E = o.f === 'E', m = o.ends.indexOf('m') >= 0, p = o.ends.indexOf('p') >= 0, a0 = m ? 0.04 : 0, a1 = p ? 0.96 : 1;
     const ax = E ? 'x' : 'y';
@@ -1480,8 +1524,9 @@ window.SC = window.SC || {};
   const EMPTY = { viewer: null, sitters: null, sleepers: null, games: null };
   let ST = EMPTY, NOW = 0, lastView = null, ready = false;
   const getM = (m, k) => (m ? (typeof m.get === 'function' ? m.get(k) : m[k]) : null);
-  const ALL = [];
-  const addD = (d, layer, px, py, ex, draw) => ALL.push({ d, layer, draw, bx0: px - ex[0], by0: py - ex[1], bx1: px + ex[2], by1: py + ex[3] });
+  const ALL = [], ALL_A = [];                    // drawables downstairs / in the attic
+  let TGT = null;                                 // where addD puts drawables: ALL (downstairs) or ALL_A (attic)
+  const addD = (d, layer, px, py, ex, draw) => (TGT || ALL).push({ d, layer, draw, bx0: px - ex[0], by0: py - ex[1], bx1: px + ex[2], by1: py + ex[3] });
   const TEXT = [32, 96, 32, 36], BEXT = [64, 60, 64, 50], TREX = [56, 112, 56, 30], OEXT = [40, 110, 72, 40];
 
   /* ---- wall cut-away. Walls drop to a stub only while you are in a room they would hide (never by
@@ -1570,6 +1615,9 @@ window.SC = window.SC || {};
   function buildDrawables() {
     for (const o of OB) {
       const [px, py] = iso(o.i, o.j);
+      TGT = inA(o.i, o.j) ? ALL_A : ALL;
+      if (o.t === 'secret') { secretDrawable(); continue; }
+      if (o.t === 'stairs') { let ss = null; addD(o.i + o.j + 1 + (o.dd || 0), 0, px, py, [90, 50, 40, 140], (ctx) => P.blit(ctx, ss || (ss = P.sprite('obj|stairs', 130, 190, 90, 50, stairsArt)), px, py)); continue; }
       if (o.seat) {
         const k = 'seat|' + o.t + '|' + o.f + '|' + o.v + '|' + o.arms, d = o.i + o.j + 1;
         let s0 = null, s2 = null;
@@ -1580,12 +1628,33 @@ window.SC = window.SC || {};
       if (o.t === 'bed') {
         const S = bedSprites(o), b = o.bed;
         const hx = b.dir === 'S' ? b.i + 0.5 : b.i + 0.3, hy = b.dir === 'S' ? b.j + 0.3 : b.j + 0.5, hp = iso(hx, hy);
+        const BK = new Map(), spot = posterSpot(b);
         addD(o.i + o.j + 2 - 0.02, 0, px, py, BEXT, (ctx) => {
           P.blit(ctx, S.base, px, py);
-          const sl = getM(ST.sleepers, b.id);
-          if (sl && SC.chars && SC.chars.drawLying) SC.chars.drawLying(ctx, sl.look, hp[0], hp[1], { dir: b.dir, z: Z.bed, t: NOW / 1000 });
-          else P.blit(ctx, S.blanket, px, py);
+          const sl = getM(ST.sleepers, b.id), dc = getM(ST.bedDecor, b.id), bc = dc ? BLANKET_C.get(dc.blanket) : null;
+          if (sl && SC.chars && SC.chars.drawLying) SC.chars.drawLying(ctx, sl.look, hp[0], hp[1], bc ? { dir: b.dir, z: Z.bed, t: NOW / 1000, blanket: bc } : { dir: b.dir, z: Z.bed, t: NOW / 1000 });
+          else P.blit(ctx, bc ? (BK.get(bc) || BK.set(bc, bedSprites(o, bc).blanket).get(bc)) : S.blanket, px, py);
           P.blit(ctx, S.foot, px, py);
+        });
+        addD(spot.d, 0, px, py, [40, 80, 40, 10], (ctx) => {          // the poster above a decorated bed (fades with a cut wall)
+          const dc = getM(ST.bedDecor, b.id); if (!dc || !POSTER_BY.has(dc.poster)) return;
+          const w = spot.cut ? CUTAT.get(spot.cut) : null, a = w ? 1 - w.t : 1; if (a < 0.03) return;
+          const pa = ctx.globalAlpha; ctx.globalAlpha = pa * a; P.blit(ctx, posterSprite(dc.poster, spot.type), px, py); ctx.globalAlpha = pa;
+        });
+        continue;
+      }
+      if (o.t === 'wboardw') {          // wall board: frame sprite, then the live drawing (state.board) on the y-plane
+        let ws = null;
+        const wsp = () => ws || (ws = P.sprite('obj|wboardw', 112, 132, 40, 96, (c) => DRAW.wboardw(c, o)));
+        const Y = o.j + 0.1, xa = o.i + 0.11, xb = o.i + 1.89, z0 = 25, z1 = 57;
+        addD(o.i + o.j + 1, 0, px, py, BEXT, (ctx) => {
+          P.blit(ctx, wsp(), px, py);
+          const tex = ST.board;
+          if (!tex || !tex.width) return;
+          ctx.save();
+          ctx.transform((xb - xa) * 24 / tex.width, (xb - xa) * 12 / tex.width, 0, (z1 - z0) / tex.height, Math.round((xa - Y) * 24), Math.round((xa + Y) * 12 - z1));
+          ctx.imageSmoothingEnabled = false; ctx.drawImage(tex, 0, 0);
+          ctx.restore();
         });
         continue;
       }
@@ -1607,7 +1676,7 @@ window.SC = window.SC || {};
       const key = 'obj|' + o.t + '|' + o.i + ',' + o.j;
       let sc = null;
       const sp = () => sc || (sc = spr(key, (c) => DRAW[o.t](c, o)));
-      const d = o.i + o.j + 1;
+      const d = o.i + o.j + 1 + (o.dd || 0);
       if (o.t === 'tree') {
         const tsp = () => sc || (sc = P.sprite(key, 112, 150, 56, 120, (c) => DRAW.tree(c, o)));
         addD(d, 0, px, py, TREX, (ctx) => { const a = seeThrough(px, py + 12, d), pa = ctx.globalAlpha; ctx.globalAlpha = pa * a; P.blit(ctx, tsp(), px, py); ctx.globalAlpha = pa; });
@@ -1626,6 +1695,7 @@ window.SC = window.SC || {};
         addD(d, 0, px, py, TEXT, (ctx) => { P.blit(ctx, sp(), px, py); const f = (Math.floor(NOW / 420) + ph) % 4; P.blit(ctx, fr[f] || (fr[f] = screenSprite(o, f)), px, py); });
       } else addD(d, 0, px, py, TEXT, (ctx) => P.blit(ctx, sp(), px, py));
     }
+    TGT = null;
     // interior walls + door lintels
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const t = kind[idx(i, j)];
@@ -1666,6 +1736,7 @@ window.SC = window.SC || {};
       if (tall && !o.back) addD(d, 0, px, py, TREX, (ctx) => { const a = seeThrough(px, py + 12, d), pa = ctx.globalAlpha; ctx.globalAlpha = pa * a; P.blit(ctx, sp(), px, py); ctx.globalAlpha = pa; });
       else addD(d, 0, px, py, tall ? TREX : OEXT, (ctx) => P.blit(ctx, sp(), px, py));
     }
+    TGT = null; atticDrawables();
     const big = (o, d) => ALL.push({ d, layer: 0, draw: (ctx) => blitPart(ctx, o, lastView), bx0: o.x0, by0: o.y0, bx1: o.x0 + o.cv.width, by1: o.y0 + o.cv.height });
     big(northW, -1e6); big(westW, -1e6 + 1);
   }
@@ -1679,6 +1750,7 @@ window.SC = window.SC || {};
   function halo(c, sx, sy, r, rgb, a) { for (let b = 0; b < 3; b++) { const k = 1 - b * 0.3; P.ellipse(c, sx, sy, r * k, r * k * 0.8, 'rgba(' + rgb + ',' + a + ')'); } }
   function collectLights() {
     for (const o of OB) {
+      if (inA(o.i, o.j)) continue;                 // the attic has its own light (buildAtticLight)
       const cx = o.i + 0.5, cy = o.j + 0.5;
       switch (o.t) {
         case 'lampFloor': POOLS.push([cx, cy, 1.9, WARM, 0.068]); HALOS.push([cx, cy, 56, 12, WARM, 0.07]); break;
@@ -1693,6 +1765,7 @@ window.SC = window.SC || {};
           HALOS.push([E ? o.i + 0.8 : cx, E ? cy : o.j + 0.8, 54, 12, col, 0.08]); break;
         }
         case 'wboard': POOLS.push([o.i + 1.2, o.j + 1, 1.3, '235,245,255', 0.04]); break;
+        case 'wboardw': POOLS.push([o.i + 1, o.j + 1, 1.3, '235,245,255', 0.05]); break;
         case 'tvstand': if (o.k === 1) DYN.push({ x: o.f === 'E' ? o.i + 1.6 : cx, y: o.f === 'E' ? cy : o.j + 1.6, r: 1.7, rgb: '140,180,255', ph: o.j }); break;
         case 'claw': HALOS.push([cx, cy, 56, 13, '110,230,220', 0.08]); POOLS.push([cx, o.j + 1.3, 1.1, '255,150,190', 0.06]); break;
         case 'vending': POOLS.push([cx, o.j + 1.3, 1.2, '190,220,255', 0.06]); HALOS.push([cx, o.j + 0.8, 38, 14, '190,220,255', 0.05]); break;
@@ -1772,6 +1845,13 @@ window.SC = window.SC || {};
   function drawLighting(ctx, now, view) {
     init();
     view = view || lastView;
+    if (viewFloorOf(view, null) === 1) {
+      atticInit(); blitPart(ctx, aLight, view);
+      const pa = ctx.globalAlpha, tk = Math.floor((now || 0) / 1000 * 1.6);
+      for (let b = 0; b < ABULBS.length; b++) { const [x, y, col] = ABULBS[b]; if (hash(b + 7, tk) < 0.8) continue; ctx.globalAlpha = pa * 0.5; P.rect(ctx, x - 1, y - 1, 3, 4, col); ctx.globalAlpha = pa; P.rect(ctx, x, y, 1, 2, '#ffffff'); }
+      ctx.globalAlpha = pa;
+      return;
+    }
     blitPart(ctx, lightCv, view);
     const t = (now || 0) / 1000, pa = ctx.globalAlpha;
     const inV = (x, y, m) => !view || (x > view.x0 - m && x < view.x1 + m && y > view.y0 - m && y < view.y1 + m);
@@ -1806,6 +1886,7 @@ window.SC = window.SC || {};
   let rainOn = true;
   function gardenOpen(x, y) { const t = idx(x | 0, y | 0); return zone[t] === ZG && (kind[t] === K_FLOOR || kind[t] === K_BLOCK); }
   function openAir(x, y) {                         // 0 under a roof / in a wall; otherwise 1 (fading out with the outdoor margin)
+    if (floorAt(x, y)) return 0;                     // the attic
     if (x >= 0 && y >= 0 && x < W && y < H) return gardenOpen(x, y) ? 1 : 0;
     if (x > -OT - 0.05 && y > -OT - 0.05 && x < W + 0.55 && y < H + 0.55) return 0;      // outer walls and the garden hedge
     const dx = x < 0 ? -x : x > W ? x - W : 0, dy = y < 0 ? -y : y > H ? y - H : 0, dist = Math.max(dx, dy);
@@ -2040,11 +2121,13 @@ window.SC = window.SC || {};
   }
   function drawFloor(ctx, view) {
     init(); lastView = view || null;
+    curFloor = view && view.floor ? 1 : 0;
+    if (curFloor === 1) { atticInit(); blitPart(ctx, aFloor, view); return; }
     blitPart(ctx, { cv: floorCv, x0: FX0, y0: FY0 }, view);
     shimmer(ctx, view || null);
   }
   const zoneIdx = (x, y) => {
-    const i = Math.floor(x), j = Math.floor(y); if (!inb(i, j)) return ZH;
+    const i = Math.floor(x), j = Math.floor(y); if (!inb(i, j)) return floorAt(x, y) ? ZW : ZH;
     const z = zone[idx(i, j)]; if (z) return z;
     for (const [a, b] of [[i, j + 1], [i + 1, j], [i, j - 1], [i - 1, j]]) { const q = zOf(a, b); if (q) return q; }
     return ZH;
@@ -2054,17 +2137,312 @@ window.SC = window.SC || {};
     ST = state || EMPTY; NOW = now || 0;
     const v = view || (state && state.view) || lastView;
     if (view || (state && state.view)) lastView = v;
+    if (viewFloorOf(view || (state && state.view), state) === 1) {
+      const out = [];
+      for (const it of ALL_A) if (!v || (it.bx1 >= v.x0 && it.bx0 <= v.x1 && it.by1 >= v.y0 && it.by0 <= v.y1)) out.push(it);
+      return out;
+    }
     updateCuts(NOW);
     const out = [];
     for (const it of ALL) if (!v || (it.bx1 >= v.x0 && it.bx0 <= v.x1 && it.by1 >= v.y0 && it.by0 <= v.y1)) out.push(it);
     rainDrawables(out, v); windowDrips(out, v);
     return out;
   }
+  /* ================================================================== decorated beds: blankets + posters */
+  // state.bedDecor (bed id -> { blanket, poster }) comes from house.js; the ids are listed in SC.world.decor.
+  const BLANKETS = [['rose', 'Rose', '#c4707e'], ['tomato', 'Tomato', '#cf6a43'], ['honey', 'Honey', '#d6a548'], ['sage', 'Sage', '#7d9b66'],
+    ['teal', 'Teal', '#3f8a86'], ['sky', 'Sky', '#5b89c4'], ['lilac', 'Lilac', '#8c72b5'], ['night', 'Night', '#3b4766']];
+  const BLANKET_C = new Map(BLANKETS.map((b) => [b[0], b[2]]));
+  // posters are 8 x 12 "fat pixel" maps (2 x 2 world pixels each), top row first, plus one 16 x 24 lettered poster
+  const POSTERS = [
+    ['sky', 'Night sky', { n: '#1e2650', s: '#f6efd6', y: '#ffe39a', m: '#efe2b0', k: '#141a33' },
+      ['nnnnnnnn', 'nnsnnymn', 'nnnnnnmm', 'nsnnnnmm', 'nnnnnnym', 'nnnysnnn', 'snnnnnns', 'nnnnnnnn', 'nnnnsnnn', 'kknnnnkk', 'kkkknkkk', 'kkkkkkkk']],
+    ['peaks', 'Mountains', { s: '#9ec3d6', l: '#f3e2a0', w: '#f2f4f2', g: '#6b7a8a', d: '#4a5566', f: '#4d6b3a' },
+      ['ssssssll', 'ssssssll', 'sssswsss', 'ssswgwss', 'sswggdws', 'swgggddw', 'wgggdddg', 'ggddddgg', 'gfddddff', 'ffffffff', 'ffffffff', 'ffffffff']],
+    ['cat', 'Cat', { p: '#f2c9a0', k: '#2a2228', y: '#e8d24a', r: '#e88a9a' },
+      ['pppppppp', 'pkppppkp', 'pkkppkkp', 'pkkkkkkp', 'pkykkykp', 'pkkkrkkp', 'ppkkkkpp', 'pppkkppp', 'ppkkkkpp', 'pkkkkkkp', 'pkkkkkkk', 'ppppppkp']],
+    ['plant', 'Plant', { c: '#efe6cf', g: '#5f8445', G: '#7fa055', t: '#c0704a', T: '#9a5838' },
+      ['cccccccc', 'ccccGccc', 'ccGcgGcc', 'cGgGgcGc', 'ccGggGcc', 'cGcggcGc', 'ccGggGcc', 'cccggccc', 'cTttttTc', 'ccttttcc', 'ccttttcc', 'cccccccc']],
+    ['wave', 'Wave', { s: '#f1e6cf', u: '#e8a04a', f: '#ffffff', b: '#3f7fb0', d: '#2a5a86' },
+      ['ssssssss', 'ssssuuss', 'sssuuuus', 'ssssuuss', 'ssffssss', 'sfbbfsss', 'fbbdbfss', 'bbdsbbff', 'bdssdbbb', 'bbbbbbbb', 'dbbdbbdb', 'dddddddd']],
+    ['planet', 'Planet', { n: '#20183a', o: '#e8964a', O: '#c9703a', r: '#e8d9a0', s: '#f6efd6' },
+      ['nnnnnnsn', 'nsnnnnnn', 'nnnoonnn', 'nnooOonn', 'rronOOrr', 'nrrrrrrn', 'nnoOOonn', 'nnnoonnn', 'nsnnnnnn', 'nnnnnsnn', 'snnnnnnn', 'nnnsnnnn']],
+    ['coffee', 'Coffee', { t: '#3f8a86', s: '#cfe0dc', w: '#f6efe4', c: '#6b4228', r: '#e8643c' },
+      ['tttttttt', 'ttsttstt', 'tttsttst', 'ttsttstt', 'tttsttst', 'twwwwwtt', 'twccccwt', 'twrrrrww', 'twwwwwtw', 'twwwwwwt', 'ttwwwwtt', 'tttttttt']],
+    ['cheer', 'You got this', null, null],
+  ];
+  const POSTER_BY = new Map(POSTERS.map((p) => [p[0], p]));
+  const FONT3 = { Y: '101101010010010', O: '111101101101111', U: '101101101101111', G: '111100101101111', T: '111010010010010', H: '101101111101101', I: '111010010010111', S: '111100111001111' };
+  const posterGrid = new Map();
+  function posterPx(id) {                            // -> { w, h, at(x, y) -> colour or null }
+    let g = posterGrid.get(id); if (g) return g;
+    const p = POSTER_BY.get(id); if (!p) return null;
+    if (p[3]) { const rows = p[3], pal = p[2]; g = { w: 8, h: 12, at: (x, y) => pal[(rows[y] || '')[x]] || null }; }
+    else {                                           // "YOU / GOT / THIS" in a 3x5 font on coral, a little heart below
+      const cells = new Map(), put1 = (x, y, c) => cells.set(x + ',' + y, c);
+      [['YOU', 2, 2], ['GOT', 2, 8], ['THIS', 0, 14]].forEach(([w, x0, y0]) => [...w].forEach((ch, k) => { const b = FONT3[ch]; for (let n = 0; n < 15; n++) if (b[n] === '1') put1(x0 + k * 4 + (n % 3) + (w.length === 3 ? 1 : 0), y0 + ((n / 3) | 0), '#fff4e0'); }));
+      ['01010', '11111', '01110', '00100'].forEach((r, y) => [...r].forEach((v, x) => { if (v === '1') put1(x + 5, y + 20, '#c8404a'); }));
+      g = { w: 16, h: 24, at: (x, y) => cells.get(x + ',' + y) || '#e8826a' };
+    }
+    posterGrid.set(id, g); return g;
+  }
+  function posterArt(c, id, type) {                  // on the wall above a bed: 'N' north wall, 'W' west wall, 'D' leaning on the divider
+    const g = posterPx(id); if (!g) return;
+    const ax = type === 'W' ? 'x' : 'y', k = type === 'W' ? 27 + WT1 + 0.012 - 28 : type === 'D' ? -0.4 : 0.03, z0 = type === 'D' ? 31 : 38;
+    const a0 = 0.17, wd = 16 / 24, cw = wd / g.w, ch = 24 / g.h;
+    const U = (u0, u1) => (ax === 'x' ? [a0 + wd - u1, a0 + wd - u0] : [a0 + u0, a0 + u1]);    // left to right as you look at the wall
+    const fr = U(-0.03, wd + 0.03); F(c, ax, k, fr[0], fr[1], z0 - 1, z0 + 25, 'rgba(30,20,16,0.45)');
+    for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) { const col = g.at(x, y); if (!col) continue; const u = U(x * cw, (x + 1) * cw); F(c, ax, k, u[0], u[1], z0 + (g.h - 1 - y) * ch, z0 + (g.h - y) * ch, col); }
+    for (const t of [0.02, wd - 0.1]) { const u = U(t, t + 0.08); F(c, ax, k, u[0], u[1], z0 + 22, z0 + 25, 'rgba(240,230,200,0.85)'); }
+  }
+  const posterSprite = (id, type) => P.sprite('poster|' + id + '|' + type, 64, 76, 32, 72, (c) => posterArt(c, id, type));
+  function posterCanvas(id, scale) {                 // flat preview for the decorating panel
+    const g = posterPx(id), s = Math.max(1, scale | 0 || 2), cv = document.createElement('canvas'); cv.width = 16 * s; cv.height = 24 * s;
+    if (!g) return cv;
+    const c = cv.getContext('2d'), cw = 16 / g.w, ch = 24 / g.h;
+    for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) { const col = g.at(x, y); if (col) { c.fillStyle = col; c.fillRect(x * cw * s, y * ch * s, cw * s, ch * s); } }
+    return cv;
+  }
+  const posterSpot = (b) => (b.dir === 'E' ? { type: 'W', d: b.i + b.j + 0.5, cut: (b.i - 1) + ',' + b.j } : { type: b.j === 0 ? 'N' : 'D', d: b.i + b.j + 0.5 });
+
+  /* ================================================================== THE ATTIC (floor 1) + the secret bookcase */
+  // main.js draws one floor at a time: drawFloor / drawables / drawLighting switch on view.floor (else the viewer's
+  // position). Upstairs only the attic is drawn, floating in the dark; downstairs never shows it.
+  // a saltbox roof: a steep back slope (so it reads as a slanted ceiling in this view) up to the ridge at AMID, then a
+  // long gentle front slope that is cut away like the front walls downstairs
+  const AKNEE = 18, ARZ = 150, AMID = AY0 + 3.2, AX1 = AX0 + AW, AY1 = AY0 + AD;
+  const roofZ = (y) => (y <= AMID ? AKNEE + (ARZ - AKNEE) * Math.max(0, (y - AY0) / (AMID - AY0)) : ARZ - (ARZ - AKNEE) * Math.min(1, (y - AMID) / (AY1 - AMID)));
+  const floorAt = (x, y) => (x >= AX0 - 3 && x < AX1 + 3 && y >= AY0 - 3 && y < AY1 + 3 ? 1 : 0);
+  const PORTALS = [{ id: 'attic', a: [0, 3], b: [AX0 + 12, AY0 + 4] }];     // a: library (floor 0), b: attic (floor 1)
+  let curFloor = 0;
+  const viewFloorOf = (view, state) => (view && view.floor != null ? (view.floor ? 1 : 0)
+    : state && state.viewer && isFinite(state.viewer.x) ? floorAt(state.viewer.x, state.viewer.y) : curFloor);
+  const AFX0 = (AX0 - AY1) * 24 - 8, AFY0 = (AX0 + AY0) * 12 - ARZ - 12, AFX1 = (AX1 - AY0) * 24 + 8, AFY1 = (AX1 + AY1) * 12 + 20;
+  const AFL = PAL(['#6e5440', '#664c39', '#76593f', '#5f4735', '#6a4f3b']);
+  const ARUGS = [[AX0 + 2.55, AY0 + 2.35, AX0 + 10.45, AY0 + 6.65, 'oriental', ['#7a3a2e', '#3a2a30', '#d9a85a', '#5a2e2a']],
+    [AX0 + 0.55, AY0 + 2.2, AX0 + 2.45, AY0 + 4.8, 'round', ['#4f5a6a', '#2e3442', '#c9a45a', '#6a7a8a']]]
+    .map((r) => ({ x0: r[0], y0: r[1], x1: r[2], y1: r[3], t: r[4], c: r[5].map(hx3) }));
+  const AWIN = { y: AMID, z: 100, ry: 0.8, rz: 26 };                          // the round window in the gable
+  const ASKY = { x0: AX0 + 5.18, x1: AX0 + 6.82, s0: 0.3, s1: 0.6 };          // skylight on the back slope (fractions of the slope)
+  const slopeP = (x, s, dz) => isoF(x, AY0 + s * (AMID - AY0), roofZ(AY0 + s * (AMID - AY0)) - (dz || 0));
+  let aFloor = null, aBack = null, aLight = null;
+  const ABULBS = [];
+
+  DRAW.trunk = (c, o) => {
+    const col = ['#6b4a2e', '#3f4f5e', '#6a3a30'][o.v % 3], E = o.f === 'E', BR = '#c9a24a', STR = '#33251b';
+    const bx = (x, y, w, d, h, z, cl, op) => (E ? B(c, y, x, d, w, h, z, cl, op) : B(c, x, y, w, d, h, z, cl, op));
+    bx(0.1, 0.24, 0.8, 0.54, 13, 0, col, { top: sh(col, 0.12) });
+    bx(0.12, 0.26, 0.76, 0.5, 5, 13, sh(col, 0.1), { top: sh(col, 0.22) });
+    const fr = (k, a0, a1, z0, z1, cl) => F(c, E ? 'x' : 'y', k, a0, a1, z0, z1, cl);          // on the front faces
+    const tp = (x0, y0, x1, y1, z, cl) => (E ? TOP(c, y0, x0, y1, x1, z, cl) : TOP(c, x0, y0, x1, y1, z, cl));
+    for (const a of [0.28, 0.64]) { fr(0.78, a, a + 0.07, 0, 13, STR); fr(0.76, a, a + 0.07, 13, 18, STR); tp(a, 0.26, a + 0.07, 0.76, 18, sh(STR, 0.15)); }
+    for (const a of [0.1, 0.84]) { fr(0.78, a, a + 0.06, 0, 3, BR); fr(0.78, a, a + 0.06, 10, 13, BR); }
+    const q = E ? isoF(0.78, 0.5, 12) : isoF(0.5, 0.78, 12); P.rect(c, q[0] - 1, q[1] - 2, 3, 3, BR); PX(c, q[0], q[1] - 1, '#3a2a1a');
+  };
+  DRAW.crate = (c, o) => {
+    const wc = '#9a7448';
+    B(c, 0.16, 0.2, 0.68, 0.6, 14, 0, wc, { top: '#3a2a1e' });
+    for (const z of [4, 9]) { F(c, 'y', 0.8, 0.16, 0.84, z, z + 1, sh(wc, -0.35)); F(c, 'x', 0.84, 0.2, 0.8, z, z + 1, sh(wc, -0.45)); }
+    const rr = SC.rng(o.i * 7 + o.j * 13 + o.v), BKC = ['#7a2f32', '#3e5a6e', '#5f7a45', '#c9a24a', '#6a4a7a', '#d6c6a0'];
+    if (o.v % 3 === 0) for (let k = 0; k < 6; k++) B(c, 0.22 + k * 0.095, 0.3 + rr() * 0.1, 0.07, 0.34, 4 + rr() * 5, 13, BKC[(rr() * 6) | 0]);
+    else if (o.v % 3 === 1) for (let k = 0; k < 4; k++) { const q = isoF(0.3 + (k & 1) * 0.36, 0.36 + (k >> 1) * 0.26, 13); P.rect(c, q[0] - 2, q[1] - 6, 5, 6, ['#9ab8a0', '#c9a24a', '#a8c0d0', '#d09a6a'][k]); P.rect(c, q[0] - 2, q[1] - 7, 5, 1, '#5a4a3a'); }
+    else for (let k = 0; k < 3; k++) { const q = isoF(0.32 + k * 0.17, 0.5, 12); P.rect(c, q[0] - 1, q[1] - 14 + k * 2, 3, 14 - k * 2, ['#e8dcc0', '#d6c6a0', '#c9b48a'][k]); PX(c, q[0], q[1] - 14 + k * 2, '#8a6a4a'); }
+  };
+  DRAW.bookpile = (c, o) => {
+    const rr = SC.rng(o.i * 31 + o.j * 7 + o.v), BKC = ['#7a2f32', '#3e5a6e', '#5f7a45', '#8a6a3a', '#6a4a7a', '#2f3a52', '#a8453a'];
+    [[0.18, 0.3, 4], [0.5, 0.42, 3], [0.3, 0.6, 2]].forEach(([x, y, n]) => {
+      let z = 0;
+      for (let k = 0; k < n; k++) { const w = 0.32 + rr() * 0.08, d = 0.22 + rr() * 0.05, h = 3, col = BKC[(rr() * 7) | 0]; B(c, x + rr() * 0.04, y + rr() * 0.03, w, d, h, z, col, { top: k === n - 1 ? sh(col, 0.15) : '#e8dcc0' }); z += h; }
+    });
+    const q = isoF(0.34, 0.42, 12);
+    if (o.v % 3 === 0) { P.rect(c, q[0] - 1, q[1] - 5, 3, 5, '#efe6d0'); P.rect(c, q[0], q[1] - 7, 1, 2, '#ffd27a'); }
+    else if (o.v % 3 === 1) cupAt(c, q, '#c96a4a');
+  };
+  function stairsArt(c) {                            // the stairwell, local x 0..1, y 0..3: steps going down to the north
+    const hole = [isoF(0.08, 0.06, 0), isoF(0.92, 0.06, 0), isoF(0.92, 2.96, 0), isoF(0.08, 2.96, 0)];
+    c.save(); c.beginPath(); hole.forEach((p, k) => (k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.clip();
+    P.poly(c, hole, '#0c0807');
+    F(c, 'x', 0.08, 0.06, 2.96, -70, 0, '#1e1611'); F(c, 'y', 0.06, 0.08, 0.92, -70, 0, '#171010');
+    for (let k = 7; k >= 0; k--) {
+      const yb = 2.96 - k * 0.36, ya = yb - 0.36, z = -(k + 1) * 7.5, t = sh('#7a5a40', -0.07 * k);
+      TOP(c, 0.08, ya, 0.92, yb, z, t); F(c, 'y', yb, 0.08, 0.92, z, z + 7.5, sh(t, -0.3));
+      LINE(c, isoF(0.08, yb, z + 7.5), isoF(0.92, yb, z + 7.5), sh(t, 0.15));
+    }
+    P.poly(c, [isoF(0.08, 0.06, -40), isoF(0.92, 0.06, -40), isoF(0.92, 1.2, -40), isoF(0.08, 1.2, -40)], 'rgba(255,190,110,0.10)');
+    c.restore();
+    // trim around the opening, then a rail on each side
+    TOP(c, 0, 0, 0.08, 3, 0.5, '#8a6a4a'); TOP(c, 0.92, 0, 1, 3, 0.5, '#7a5c40'); TOP(c, 0, 0, 1, 0.06, 0.5, '#8a6a4a');
+    for (const x of [0.01, 0.92]) {
+      for (const y of [0.04, 0.98, 1.92, 2.86]) B(c, x, y, 0.07, 0.07, 25, 0, '#4a3020', { top: '#6a4a32' });
+      for (let y = 0.27; y < 2.86; y += 0.235) B(c, x + 0.02, y, 0.03, 0.03, 22, 0, '#5a3a26');
+      B(c, x, 0.02, 0.07, 2.92, 3, 22, '#5a3a26', { top: '#8a623e' });
+    }
+  }
+  // the secret bookcase: closed it is a bookshelf with one book sticking out; open it swings into the room
+  function secretArt(c, q) {
+    const Ht = 68, D = 0.42, wc = '#553826';
+    if (q <= 0) {
+      DRAW.shelf(c, { t: 'shelf', i: 0, j: 3, f: 'E', v: 53 });
+      B(c, D, 0.6, 0.09, 0.08, 10, 42, '#8a2f2a', { top: '#b0503e', left: '#6e2620', right: '#5a1e1a' });
+      return;
+    }
+    // the doorway behind it: a narrow stair climbing into the wall, warm light at the top
+    F(c, 'x', 0.01, 0.1, 0.92, 0, 62, '#3a2618'); F(c, 'x', 0.01, 0.16, 0.86, 0, 58, '#0d0909');
+    for (let k = 0; k < 6; k++) { const z = 3 + k * 9, y0 = 0.18 + k * 0.05; F(c, 'x', 0.01, y0, 0.84, z, z + 2, sh('#6a4a32', -0.08 * (5 - k))); F(c, 'x', 0.01, y0, 0.84, z + 2, z + 3, '#2a1c14'); }
+    F(c, 'x', 0.01, 0.2, 0.84, 50, 58, 'rgba(255,196,120,0.28)'); F(c, 'x', 0.01, 0.3, 0.74, 54, 58, 'rgba(255,214,150,0.3)');
+    // the bookcase itself, turned by phi around its front-south corner
+    const ph = q / 8 * 1.2, cs = Math.cos(ph), sn = Math.sin(ph), Hx = D, Hy = 0.98;
+    const R = (x, y) => [Hx + (x - Hx) * cs - (y - Hy) * sn, Hy + (x - Hx) * sn + (y - Hy) * cs];
+    const BN = R(0.02, 0.02), FN = R(D, 0.02), FS = [Hx, Hy], BS = R(0.02, 0.98);
+    const face = (a, b, col) => P.poly(c, [isoF(a[0], a[1], 0), isoF(b[0], b[1], 0), isoF(b[0], b[1], Ht), isoF(a[0], a[1], Ht)], col);
+    if (ph < 0.785) face(FS, BS, sh(wc, -0.2)); else face(BN, FN, sh(wc, -0.1));
+    face(FN, FS, wc);
+    const L = (t) => [FN[0] + (FS[0] - FN[0]) * t, FN[1] + (FS[1] - FN[1]) * t];
+    const strip = (t0, t1, z0, z1, col) => { const a = L(t0), b = L(t1); P.poly(c, [isoF(a[0], a[1], z0), isoF(b[0], b[1], z0), isoF(b[0], b[1], z1), isoF(a[0], a[1], z1)], col); };
+    strip(0.05, 0.95, 4, Ht - 4, '#2a1c14');
+    const rr = SC.rng(53 * 977 + 13);
+    for (let r = 0; r < 5; r++) {
+      const z0 = 4 + Math.round(r * 12), zt = z0 + 10; let a = 0.08;
+      while (a < 0.9) { const w = (2 + Math.floor(rr() * 2.2)) / 24, col = BOOKC[(rr() * 12) | 0]; if (a + w > 0.92) break; strip(a, a + w, z0, z0 + Math.min(10, 7 + Math.floor(rr() * 4)), col); a += w; }
+      strip(0.05, 0.95, z0 - 2, z0, sh(wc, 0.18));
+    }
+    P.poly(c, [isoF(BN[0], BN[1], Ht), isoF(FN[0], FN[1], Ht), isoF(FS[0], FS[1], Ht), isoF(BS[0], BS[1], Ht)], sh(wc, 0.15));
+  }
+  let secA = 0, secT = -1;
+  function secretDrawable() {
+    const [px, py] = iso(0, 3), sp = [];
+    addD(0 + 3 + 1, 0, px, py, BEXT, (ctx) => {
+      const target = Math.max(0, Math.min(1, +ST.secret || 0)), dt = secT < 0 ? 1 : Math.min(0.2, Math.max(0, (NOW - secT) / 1000)); secT = NOW;
+      secA += (target - secA) * Math.min(1, dt * 5); if (Math.abs(target - secA) < 0.01) secA = target;
+      const q = Math.round(secA * 8);
+      P.blit(ctx, sp[q] || (sp[q] = P.sprite('obj|secret|' + q, 128, 140, 64, 104, (c) => secretArt(c, q))), px, py);
+    });
+  }
+
+  function buildAtticFloor() {
+    const o = mkCv(AFX0, AFY0, AFX1, AFY1), c = o.c, w = o.cv.width, h = o.cv.height, img = c.createImageData(w, h), D = img.data;
+    for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+      const a = (px + o.x0 + 0.5) / 24, b = (py + o.y0 + 0.5) / 12, x = (a + b) / 2, y = (b - a) / 2;
+      if (x < AX0 || y < AY0 || x >= AX1 || y >= AY1) continue;
+      let [col, k] = planks(x, y, AFL, 0.34, 2.3, false);
+      for (const r of ARUGS) { const rc = rugColor(r, x, y); if (rc) { col = rc[0]; k = rc[1]; } }
+      const ob = occ[idx(x | 0, y | 0)];
+      if (ob && !ob.free && ob.t !== 'stairs') { const ins = SHADOW[ob.t] != null ? SHADOW[ob.t] : 0.04; if (x > ob.i + ins && x < ob.i + ob.w - ins && y > ob.j + ins && y < ob.j + ob.h - ins) k *= 0.74; }
+      const dn = y - AY0, dw = x - AX0;
+      if (dn < 1.3) k *= 0.66 + dn * 0.26; if (dw < 0.3) k *= 0.78 + dw * 0.7;
+      const q = (py * w + px) * 4; D[q] = Math.min(255, col[0] * k); D[q + 1] = Math.min(255, col[1] * k); D[q + 2] = Math.min(255, col[2] * k); D[q + 3] = 255;
+    }
+    c.putImageData(img, 0, 0);
+    F(c, 'y', AY1, AX0, AX1, -10, 0, '#2c1f17'); F(c, 'x', AX1, AY0, AY1, -10, 0, '#21170f');
+    F(c, 'y', AY1, AX0, AX1, -1, 0, '#5a4130'); F(c, 'x', AX1, AY0, AY1, -1, 0, '#4a3628');
+    aFloor = o;
+  }
+  function buildAtticBack() {                        // knee wall, the back slope with rafters and a skylight, the gable
+    const o = mkCv(AFX0, AFY0, AFX1, AFY1), c = o.c;
+    F(c, 'y', AY0, AX0, AX1, 0, AKNEE, '#4e392b'); F(c, 'y', AY0, AX0, AX1, AKNEE - 2, AKNEE, '#3a291e');
+    for (let k = 0; k < 16; k++) {
+      const s0 = k / 16, s1 = (k + 1) / 16, A0 = slopeP(AX0, s0), A1 = slopeP(AX1, s0), B1 = slopeP(AX1, s1), B0 = slopeP(AX0, s1);
+      P.poly(c, [A0, A1, B1, B0], sh(k & 1 ? '#5e4535' : '#654b3a', -0.2 * s0)); LINE(c, A0, A1, 'rgba(28,18,12,0.55)');
+    }
+    // skylight: dark glass, a few stars, a frame (the rain is drawn live)
+    const sk = [slopeP(ASKY.x0, ASKY.s0), slopeP(ASKY.x1, ASKY.s0), slopeP(ASKY.x1, ASKY.s1), slopeP(ASKY.x0, ASKY.s1)];
+    P.poly(c, [slopeP(ASKY.x0 - 0.1, ASKY.s0 - 0.03), slopeP(ASKY.x1 + 0.1, ASKY.s0 - 0.03), slopeP(ASKY.x1 + 0.1, ASKY.s1 + 0.03), slopeP(ASKY.x0 - 0.1, ASKY.s1 + 0.03)], '#2e2018');
+    P.poly(c, sk, '#1a2140');
+    P.poly(c, [sk[0], sk[1], slopeP(ASKY.x1, (ASKY.s0 + ASKY.s1) / 2), slopeP(ASKY.x0, (ASKY.s0 + ASKY.s1) / 2)], '#232b52');
+    const rs = SC.rng(91); for (let k = 0; k < 9; k++) { const p = slopeP(ASKY.x0 + 0.1 + rs() * 1.44, ASKY.s0 + 0.03 + rs() * 0.26); PX(c, p[0], p[1], rs() < 0.5 ? '#f4eed8' : '#9fb0e0'); }
+    LINE(c, slopeP((ASKY.x0 + ASKY.x1) / 2, ASKY.s0), slopeP((ASKY.x0 + ASKY.x1) / 2, ASKY.s1), '#3a281c');
+    // rafters every two tiles, the ridge beam
+    for (let x = AX0 + 1; x < AX1; x += 2) {
+      P.poly(c, [slopeP(x - 0.09, 0), slopeP(x + 0.09, 0), slopeP(x + 0.09, 1, 1), slopeP(x - 0.09, 1, 1)], '#3e2a1e');
+      LINE(c, slopeP(x + 0.09, 0), slopeP(x + 0.09, 1, 1), '#5e4230');
+    }
+    B(c, AX0, AMID - 0.1, AW, 0.2, 8, ARZ - 8, '#3a281c', { top: '#3a281c', left: '#4a3426', right: '#2e2016' });
+    // the west gable: vertical boards up to the roof line, the round window, a little shelf of jars under it
+    for (let y = AY0; y < AY1 - 0.001; y += 0.25) {
+      const ya = y, yb = y + 0.25, col = sh(hash(Math.floor(y * 4), 5) > 0.5 ? '#7a5a42' : '#71533d', -0.05);
+      P.poly(c, [isoF(AX0, ya, 0), isoF(AX0, yb, 0), isoF(AX0, yb, roofZ(yb)), isoF(AX0, ya, roofZ(ya))], col);
+      LINE(c, isoF(AX0, ya, 0), isoF(AX0, ya, roofZ(ya)), 'rgba(40,26,18,0.45)');
+    }
+    LINE(c, isoF(AX0, AY0, AKNEE), isoF(AX0, AMID, ARZ), '#2e2016'); LINE(c, isoF(AX0, AMID, ARZ), isoF(AX0, AY1, AKNEE), '#2e2016');
+    LINE(c, isoF(AX0, AMID, ARZ + 1), isoF(AX0, AY1, AKNEE + 1), '#4a3426');
+    const ring = (k, col) => { const pts = []; for (let a = 0; a < 6.2832; a += 0.2) pts.push(isoF(AX0 + 0.01, AWIN.y + Math.cos(a) * AWIN.ry * k, AWIN.z + Math.sin(a) * AWIN.rz * k)); P.poly(c, pts, col); };
+    ring(1.2, '#3a281c'); ring(1.08, '#5a4030'); ring(1, '#1a2140');
+    const rw = SC.rng(17); for (let k = 0; k < 10; k++) { const a = rw() * 6.28, r = Math.sqrt(rw()) * 0.85, p = isoF(AX0 + 0.01, AWIN.y + Math.cos(a) * AWIN.ry * r, AWIN.z + Math.sin(a) * AWIN.rz * r); PX(c, p[0], p[1], rw() < 0.6 ? '#f4eed8' : '#9fb0e0'); }
+    { const m = isoF(AX0 + 0.01, AWIN.y + 0.35, AWIN.z + 12); P.ellipse(c, m[0], m[1], 4, 4, '#efe6c8'); P.ellipse(c, m[0] - 2, m[1] - 1, 3.5, 3.5, '#1a2140'); }
+    F(c, 'x', AX0 + 0.01, AWIN.y - 0.03, AWIN.y + 0.03, AWIN.z - AWIN.rz, AWIN.z + AWIN.rz, '#3a281c');
+    F(c, 'x', AX0 + 0.01, AWIN.y - AWIN.ry, AWIN.y + AWIN.ry, AWIN.z - 1, AWIN.z + 1, '#3a281c');
+    B(c, AX0, AWIN.y - 0.6, 0.1, 1.2, 2, AWIN.z - AWIN.rz - 6, '#6a4a32', { top: '#8a6a4a' });
+    // the cut-away east end: the ends of the ridge and the back slope
+    LINE(c, slopeP(AX1, 0), slopeP(AX1, 1, 1), '#8a6a4a');
+    aBack = o;
+  }
+  function buildAtticLight() {
+    const o = mkCv(AFX0, AFY0, AFX1, AFY1), c = o.c;
+    pool(c, AX0 + 7, AY0 + 4.5, 6.5, WARM, 0.03);
+    for (const ob of OB) {
+      if (!inA(ob.i, ob.j)) continue;
+      if (ob.t === 'ltable' && ob.lamp) { pool(c, ob.i + 0.5, ob.j + 0.5, 1.6, '255,226,150', 0.06); const p = isoF(ob.i + 0.5, ob.j + 0.5, 30); halo(c, p[0], p[1], 30, '255,236,170', 0.09); }
+      if (ob.t === 'sidetable' || ob.t === 'lampFloor') { pool(c, ob.i + 0.6, ob.j + 0.5, 1.8, WARM, 0.07); const p = isoF(ob.i + 0.45, ob.j + 0.45, ob.t === 'lampFloor' ? 56 : 27); halo(c, p[0], p[1], 34, WARM, 0.09); }
+    }
+    // cool light from the round window and the skylight
+    pool(c, AX0 + 1.3, AMID, 1.5, '150,170,235', 0.05);
+    P.poly(c, [isoF(ASKY.x0 + 0.1, AY0 + 2.2, 0), isoF(ASKY.x1 + 0.1, AY0 + 2.2, 0), isoF(ASKY.x1 + 0.4, AY0 + 3.7, 0), isoF(ASKY.x0 + 0.4, AY0 + 3.7, 0)], 'rgba(150,170,235,0.05)');
+    // the eaves and the far corners stay dim
+    P.poly(c, [isoF(AX0, AY0, 0), isoF(AX1, AY0, 0), isoF(AX1, AY0, ARZ), isoF(AX0, AY0, ARZ)], 'rgba(10,6,16,0.0)');
+    // string lights: draped along the back slope between the rafters, and one along the ridge
+    const W8 = ['#ffe2a0', '#ffd27a', '#fff0c8', '#ffc890'];
+    const strand = (p0, p1, sag, n) => {
+      const pt = (t) => [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t + sag * 4 * t * (1 - t)];
+      let prev = pt(0);
+      for (let k = 1; k <= 20; k++) { const q = pt(k / 20); LINE(c, prev, q, 'rgba(58,40,30,0.7)'); prev = q; }
+      for (let k = 0; k < n; k++) {
+        const q = pt((k + 0.5) / n), col = W8[k % W8.length], x = Math.round(q[0]), y = Math.round(q[1]) + 1;
+        halo(c, x, y + 1, 7, rgbOf(col), 0.1); P.rect(c, x, y, 1, 2, col); PX(c, x, y, '#fffaf0'); ABULBS.push([x, y, col]);
+      }
+    };
+    for (let x = AX0 + 1; x < AX1 - 2; x += 2) if (x < ASKY.x0 - 1 || x > ASKY.x1) strand(slopeP(x, 0.42, 3), slopeP(x + 2, 0.42, 3), 6, 4);
+    strand(isoF(AX0 + 0.3, AMID + 0.12, ARZ - 9), isoF(AX0 + 7, AMID + 0.12, ARZ - 9), 9, 8);
+    strand(isoF(AX0 + 7, AMID + 0.12, ARZ - 9), isoF(AX1 - 0.4, AMID + 0.12, ARZ - 9), 9, 8);
+    aLight = o;
+  }
+  function atticInit() { if (!aFloor) { buildAtticFloor(); buildAtticBack(); buildAtticLight(); } }
+  function atticRain(ctx) {                          // live rain in the round window and on the skylight
+    const t = NOW / 1000, pa = ctx.globalAlpha;
+    if (REDUCED || !rainOn) return;
+    ctx.globalAlpha = pa * 0.6;
+    for (let k = 0; k < 14; k++) {
+      const ph = (t * 1.3 + k * 0.371) % 1, u = ((k * 0.618) % 1) * 1.8 - 0.9 - ph * 0.12, v = 1 - ph * 2;
+      if (u * u + v * v > 0.8) continue;
+      const p = isoF(AX0 + 0.01, AWIN.y + u * AWIN.ry, AWIN.z + v * AWIN.rz); P.rect(ctx, p[0], p[1], 1, 3, '#a8b8e0');
+    }
+    for (let k = 0; k < 12; k++) {
+      const ph = (t * 0.55 + k * 0.29) % 1, x = ASKY.x0 + 0.12 + ((k * 0.618) % 1) * 1.4, s = ASKY.s1 - 0.02 - ph * (ASKY.s1 - ASKY.s0 - 0.04);
+      const p = slopeP(x, s); P.rect(ctx, p[0], p[1], 1, 2, k & 1 ? '#c8d4f0' : '#8a9ac8');
+    }
+    ctx.globalAlpha = pa;
+  }
+  function atticDrawables() {                        // static back + live rain first, the furniture in between, the low front edge last
+    const box = [AFX0, AFY0, AFX1, AFY1];
+    ALL_A.push({ d: -1e6, layer: 0, bx0: box[0], by0: box[1], bx1: box[2], by1: box[3], draw: (ctx) => { atticInit(); blitPart(ctx, aBack, lastView); atticRain(ctx); } });
+    ALL_A.push({ d: 1e6, layer: 0, bx0: box[0], by0: box[1], bx1: box[2], by1: box[3], draw: (ctx) => {
+      F(ctx, 'y', AY1, AX0, AX1, 0, 9, '#4a3528'); F(ctx, 'x', AX1, AY0, AY1, 0, 9, '#3e2c21');
+      LINE(ctx, isoF(AX0, AY1, 9), isoF(AX1, AY1, 9), '#7a5a42'); LINE(ctx, isoF(AX1, AY0, 9), isoF(AX1, AY1, 9), '#6a4c38');
+      for (let x = AX0 + 1; x < AX1; x += 2) { const p = isoF(x, AY1, 11); P.rect(ctx, p[0] - 2, p[1] - 2, 4, 3, '#3e2a1e'); PX(ctx, p[0] - 1, p[1] - 1, '#6a4a32'); }
+    } });
+  }
+
   SC.world = {
-    W, H, spawn, seats, beds, gameTables, barista, interactables,
+    W: GW, H: GH, BW: W, BH: H, spawn, seats, beds, gameTables, barista, interactables,
     zones: ZONES.filter(Boolean),
     walkable: (i, j) => walkableT(Math.floor(i), Math.floor(j)),
     isStaff: (i, j) => inb(Math.floor(i), Math.floor(j)) && kind[idx(Math.floor(i), Math.floor(j))] === K_STAFF,
+    // floors: 0 = ground, 1 = the attic. portals join a tile downstairs (a) with one upstairs (b).
+    floorAt: (x, y) => floorAt(+x, +y), portals: PORTALS.map((p) => ({ id: p.id, a: p.a.slice(), b: p.b.slice() })),
+    portalAt: (i, j) => PORTALS.some((p) => (p.a[0] === i && p.a[1] === j) || (p.b[0] === i && p.b[1] === j)),
+    attic: { x0: AX0, y0: AY0, x1: AX1, y1: AY1 },
+    // bed decorating: ids for state.bedDecor (bed id -> { blanket, poster }), and a flat poster image for menus
+    decor: { blankets: BLANKETS.map(([id, name, color]) => ({ id, name, color })), posters: POSTERS.map(([id, name]) => ({ id, name })) },
+    posterCanvas: (id, scale) => posterCanvas(String(id), scale),
     zoneAt: (x, y) => ZONES[zoneIdx(x, y)],
     drawFloor, drawables, drawLighting,
     bg: BGC,
