@@ -89,6 +89,12 @@ window.SC = window.SC || {};
   const walk = (i, j) => i >= 0 && j >= 0 && i < MW && j < MH && walkGrid[j * MW + i] === 1;
   const isInt = (v) => typeof v === 'number' && isFinite(v) && Math.floor(v) === v;
   const pt2 = (a) => Array.isArray(a) && a.length >= 2 && isFinite(+a[0]) && isFinite(+a[1]) ? [+a[0], +a[1]] : null;
+  // floors (round 5: the attic). SC.world.floorAt(x, y) is 0 downstairs, 1 upstairs; portals join a tile on each floor.
+  let PORTALS = [];
+  const portalAt = new Map();
+  const flAt = (x, y) => { const w = world(); return w && typeof w.floorAt === 'function' ? (tryf('world.floorAt', () => w.floorAt(x, y), 0) ? 1 : 0) : 0; };
+  const floorOf = (e) => (e ? flAt(e.x, e.y) : 0);
+  const viewFloor = () => floorOf(me);
 
   function indexWorld() {
     const w = world();
@@ -124,6 +130,8 @@ window.SC = window.SC || {};
     } else BAR = null;
     INTER = (w && Array.isArray(w.interactables) ? w.interactables : []).filter((o) => o && isInt(o.i) && isInt(o.j));
     interAtTile.clear(); for (const o of INTER) interAtTile.set(tk(o.i, o.j), o);
+    PORTALS = (w && Array.isArray(w.portals) ? w.portals : []).filter((p) => p && pt2(p.a) && pt2(p.b)).map((p) => ({ a: pt2(p.a).map(Math.floor), b: pt2(p.b).map(Math.floor) }));
+    portalAt.clear(); for (const p of PORTALS) { portalAt.set(tk(p.a[0], p.a[1]), p); portalAt.set(tk(p.b[0], p.b[1]), p); }
     const sp = w && pt2(w.spawn);
     if (sp && walk(Math.floor(sp[0]), Math.floor(sp[1]))) SPAWN = sp;
     else { outer: for (let j = 0; j < MH; j++) for (let i = 0; i < MW; i++) if (walk(i, j)) { SPAWN = [i + 0.5, j + 0.5]; break outer; } }
@@ -145,7 +153,27 @@ window.SC = window.SC || {};
   const bedPos = (b) => [b.i + 0.5, b.j + 0.5];
 
   /* ================================ A* (8-way, no corner cutting) ================================ */
-  function findPath(sx, sy, gi, gj) {
+  function findPath(sx, sy, gi, gj) {          // another floor: walk to the stairs, then on from their other end
+    const fs = flAt(sx, sy), fg = flAt(gi + 0.5, gj + 0.5);
+    if (fs === fg || !PORTALS.length) return findPath1(sx, sy, gi, gj);
+    for (const p of PORTALS) {
+      const u = flAt(p.a[0] + 0.5, p.a[1] + 0.5) === fs ? p.a : p.b, v = u === p.a ? p.b : p.a;
+      if (flAt(v[0] + 0.5, v[1] + 0.5) !== fg) continue;
+      const p1 = findPath1(sx, sy, u[0], u[1]), p2 = p1 && findPath1(v[0] + 0.5, v[1] + 0.5, gi, gj);
+      if (p2) return p1.concat([[v[0] + 0.5, v[1] + 0.5]], p2);
+    }
+    return null;
+  }
+  const HOP_OUT = 0.3, HOP_IN = 0.35;          // a quick fade when someone takes the stairs to another floor
+  function hopWait(e, p) {                     // true while e fades out before jumping to p on another floor
+    if (Math.hypot(p[0] - e.x, p[1] - e.y) < 2.5 || flAt(p[0], p[1]) === floorOf(e)) return false;
+    if (e.hopOut == null) e.hopOut = clock;
+    if (clock - e.hopOut < HOP_OUT) return true;
+    e.hopOut = null; e.x = e.tx = p[0]; e.y = e.ty = p[1]; e.hopT = clock;
+    return false;
+  }
+  const hopAlpha = (e) => (e.hopOut != null ? Math.max(0, 1 - (clock - e.hopOut) / HOP_OUT) : e.hopT != null && clock - e.hopT < HOP_IN ? Math.max(0, (clock - e.hopT) / HOP_IN) : 1);
+  function findPath1(sx, sy, gi, gj) {
     const si = Math.floor(sx), sj = Math.floor(sy);
     if (!walk(gi, gj)) return null;
     if (si === gi && sj === gj) return [[gi + 0.5, gj + 0.5]];
@@ -341,8 +369,10 @@ window.SC = window.SC || {};
     }
     if (e.path.length) {
       let left = e.speed * dt;
+      if (hopWait(e, e.path[0])) { e.t += dt; return; }
       while (left > 0 && e.path.length) {
         const p = e.path[0], dx = p[0] - e.x, dy = p[1] - e.y, d = Math.hypot(dx, dy);
+        if (d > 2.5 && flAt(p[0], p[1]) !== floorOf(e)) break;
         if (d > 0.04) e.dir = SC.dirFromWorld(dx, dy);
         if (d <= left) { e.x = p[0]; e.y = p[1]; e.path.shift(); left -= d; } else { e.x += dx / d * left; e.y += dy / d * left; left = 0; }
       }
@@ -355,15 +385,17 @@ window.SC = window.SC || {};
     if (e.pose !== 'stand') { e.moving = false; e.ppath = null; e.t += dt; return; }
     if (e.ppath && e.ppath.length) {        // they clicked somewhere: walk their route locally at walking speed
       let left = WALK_SPEED * dt; e.moving = true;
+      if (hopWait(e, e.ppath[0])) { e.moving = false; e.t += dt; return; }
       while (left > 0 && e.ppath.length) {
         const p = e.ppath[0], dx = p[0] - e.x, dy = p[1] - e.y, d = Math.hypot(dx, dy);
+        if (d > 2.5 && flAt(p[0], p[1]) !== floorOf(e)) break;
         if (d > 0.04) e.dir = SC.dirFromWorld(dx, dy);
         if (d <= left) { e.x = p[0]; e.y = p[1]; e.ppath.shift(); left -= d; } else { e.x += dx / d * left; e.y += dy / d * left; left = 0; }
       }
       e.t += dt; return;
     }
     const dx = e.tx - e.x, dy = e.ty - e.y, d = Math.hypot(dx, dy);
-    if (d > 4) { e.x = e.tx; e.y = e.ty; }
+    if (d > 4) { if (flAt(e.tx, e.ty) !== floorOf(e)) e.hopT = clock; e.x = e.tx; e.y = e.ty; }
     else if (d > 0.02) {                    // keyboard walking: glide at a steady pace toward the latest spot
       const sp = Math.max(WALK_SPEED * 1.05, d * 3) * dt, k = Math.min(1, sp / d);
       e.x += dx * k; e.y += dy * k;
@@ -533,7 +565,7 @@ window.SC = window.SC || {};
     const cx = Math.floor(e.x), cy = Math.floor(e.y);
     for (let n = 0; n < 30; n++) {
       const i = cx + Math.floor(Math.random() * 13) - 6, j = cy + Math.floor(Math.random() * 13) - 6;
-      if (walk(i, j) && !seatAtTile.has(tk(i, j)) && route2(e, i, j, null)) return true;
+      if (walk(i, j) && !seatAtTile.has(tk(i, j)) && !portalAt.has(tk(i, j)) && route2(e, i, j, null)) return true;
     }
     return false;
   }
@@ -917,7 +949,7 @@ window.SC = window.SC || {};
   /* ================================ rendering ================================ */
   const cv = $('g'), ctx = cv.getContext('2d');
   const buf = document.createElement('canvas'), bctx = buf.getContext('2d');
-  let dpr = 1, cw = 0, chh = 0, zoom = 2, dS = 2, bufW = 1, bufH = 1, x0 = 0, y0 = 0, camX = 0, camY = 0, freeC = [0, 0];
+  let dpr = 1, cw = 0, chh = 0, zoom = 2, dS = 2, bufW = 1, bufH = 1, x0 = 0, y0 = 0, camX = 0, camY = 0, freeC = [0, 0], camFloor = 0;
   let hover = null;
   const isMobile = () => cw <= 760;
   function resize() {
@@ -962,10 +994,12 @@ window.SC = window.SC || {};
   }
   function charDrawables(list, state) {
     mods('drawables', list, state);
-    if (SC.pets) tryf('pets.draw', () => SC.pets.drawables(list));
-    tryf('zm.draw', () => zmDrawables(list));
+    const vf = viewFloor();
+    if (SC.pets && vf === 0) tryf('pets.draw', () => SC.pets.drawables(list));
+    if (vf === 0) tryf('zm.draw', () => zmDrawables(list));
     const hasChars = SC.chars && typeof SC.chars.drawCharacter === 'function';
     for (const e of ents.values()) {
+      if (floorOf(e) !== vf) continue;
       if (e.pose === 'sleep') { if (!world()) list.push({ d: e.x + e.y, layer: 1, draw: (c) => { const [px, py] = SC.iso(e.x, e.y); if (SC.chars && SC.chars.drawLying) SC.chars.drawLying(c, e.look, px, py, { dir: e.bed && e.bed.dir === 'E' ? 'E' : 'S', z: SC.Z.bed, t: e.t }); } }); continue; }
       const sit = e.pose === 'sit' && e.seat;
       const seat = e.seat;
@@ -980,7 +1014,7 @@ window.SC = window.SC || {};
         if (e.sip.slot === 'hold' && e.hold) holding = 'sip';
         else if (e.sip.slot === 'snack' && e.snack) { holding = 'bite'; snackC = SNACK_COL[e.snack.item] || '#e0b04a'; }
       }
-      const o = { pose: sit ? 'sit' : 'stand', dir, moving: !sit && e.moving, t: e.t, seatZ: sit ? num(seat.seatZ, SC.Z.seat) : 0, holding, snackC, alpha: e.kind === 'ghost' ? 0.82 : 1 };
+      const o = { pose: sit ? 'sit' : 'stand', dir, moving: !sit && e.moving, t: e.t, seatZ: sit ? num(seat.seatZ, SC.Z.seat) : 0, holding, snackC, alpha: (e.kind === 'ghost' ? 0.82 : 1) * hopAlpha(e) };
       list.push({ d, layer: 1, draw: (c) => { if (hasChars) SC.chars.drawCharacter(c, e.look, px, py, o); else fallbackPerson(c, px, py, e, sit); } });
     }
     if (BAR && BAR.counter && bar.waiting.size) {
@@ -1006,7 +1040,7 @@ window.SC = window.SC || {};
       let col = null;
       if (s) col = seatUser(s, me) ? '#e8643c' : '#8fbf98';
       else if (b) col = bedUser(b, me) ? '#e8643c' : '#a9b6e8';
-      else if (walk(i, j)) col = '#fff4e0';
+      else if (walk(i, j) && flAt(i + 0.5, j + 0.5) === viewFloor()) col = '#fff4e0';
       if (col) {
         bctx.globalAlpha = 0.28; P.tile(bctx, i, j, col); bctx.globalAlpha = 0.9;
         const A = SC.iso(i, j), B = SC.iso(i + 1, j), C = SC.iso(i + 1, j + 1), D = SC.iso(i, j + 1);
@@ -1017,7 +1051,7 @@ window.SC = window.SC || {};
         bctx.globalAlpha = 1;
       }
     }
-    if (me && me.path.length) {
+    if (me && me.path.length && flAt(me.path[me.path.length - 1][0], me.path[me.path.length - 1][1]) === viewFloor()) {
       const g = me.path[me.path.length - 1], [x, y] = SC.iso(g[0], g[1]);
       const r = reduceMotion ? 6 : 6 + Math.round((Math.sin(clock * 6) + 1));
       bctx.globalAlpha = 0.85;
@@ -1034,7 +1068,7 @@ window.SC = window.SC || {};
     bctx.setTransform(1, 0, 0, 1, 0, 0); bctx.globalAlpha = 1; bctx.globalCompositeOperation = 'source-over';
     bctx.fillStyle = (world() && typeof world().bg === 'string' && world().bg) || '#1b120e'; bctx.fillRect(0, 0, bufW, bufH);
     bctx.setTransform(1, 0, 0, 1, -x0, -y0);
-    const view = { x0, y0, x1: x0 + bufW, y1: y0 + bufH };
+    const view = { x0, y0, x1: x0 + bufW, y1: y0 + bufH, floor: viewFloor() };
     const w = world(), wnow = clock * 1000;          // 'now' passed to SC.world in milliseconds (simulation clock)
     if (w && typeof w.drawFloor === 'function') { bctx.save(); tryf('world.drawFloor', () => w.drawFloor(bctx, view)); bctx.restore(); } else fallbackFloor();
     drawFloorMarks();
@@ -1074,8 +1108,8 @@ window.SC = window.SC || {};
     lilac: ['#bca7e6', '#241645', '#5f4a91'], gold: ['#ecc85e', '#3a2704', '#8a6514'] };
   function drawOverlays() {
     tryf('zm.tint', zmTint);
-    const arr = [];
-    for (const e of ents.values()) { const a = anchorOf(e); arr.push([a[1], e, a]); }
+    const arr = [], vf = viewFloor();
+    for (const e of ents.values()) { if (floorOf(e) !== vf || hopAlpha(e) < 0.5) continue; const a = anchorOf(e); arr.push([a[1], e, a]); }
     arr.sort((a, b) => a[0] - b[0]);
     const u = dpr;
     for (const [, e, a] of arr) {
@@ -1167,14 +1201,15 @@ window.SC = window.SC || {};
   function screenToWorldPx(clientX, clientY) { return [x0 + (clientX * dpr) / dS, y0 + (clientY * dpr) / dS]; }
   function hitTest(wx, wy) {
     let best = null;
+    const vf = viewFloor();
     const consider = (h) => { if (!best || h.depth > best.depth || (h.depth === best.depth && h.pri > best.pri)) best = h; };
-    if (SC.pets) { const c = tryf('pets.hit', () => SC.pets.hit(wx, wy), null); if (c) consider({ type: 'cat', cat: c, depth: c.depth, pri: 7 }); }
-    if (bar.e) {
+    if (SC.pets && vf === 0) { const c = tryf('pets.hit', () => SC.pets.hit(wx, wy), null); if (c) consider({ type: 'cat', cat: c, depth: c.depth, pri: 7 }); }
+    if (bar.e && vf === floorOf(bar.e)) {
       const [bx, by] = SC.iso(bar.e.x, bar.e.y);
       if (wx >= bx - 11 && wx <= bx + 11 && wy >= by - 52 && wy <= by + 2) consider({ type: 'barista', depth: bar.e.x + bar.e.y + 0.6, pri: 5 });
     }
     for (const e of ents.values()) {
-      if (e === me || e.kind === 'staff' || e.pose === 'sleep') continue;
+      if (e === me || e.kind === 'staff' || e.pose === 'sleep' || floorOf(e) !== vf) continue;
       let px, py, top, depth;
       if (e.pose === 'sit' && e.seat) { const q = SC.iso(e.seat.i + 0.5, e.seat.j + 0.5), z = num(e.seat.seatZ, SC.Z.seat); px = q[0]; top = q[1] - z - 40; py = q[1] - z + 6; depth = e.seat.i + e.seat.j + 1.2; }
       else { const q = SC.iso(e.x, e.y); px = q[0]; top = q[1] - 50; py = q[1] + 2; depth = e.x + e.y + 0.6; }
@@ -1183,6 +1218,7 @@ window.SC = window.SC || {};
     const seen = new Set();
     for (let z = 0; z <= 60; z += 2) {
       const [fx, fy] = SC.unIso(wx, wy + z), i = Math.floor(fx), j = Math.floor(fy), k = tk(i, j);
+      if (flAt(i + 0.5, j + 0.5) !== vf) continue;
       if (seen.has(k + '|' + (z > 28 ? 2 : z > 14 ? 1 : 0))) continue;
       seen.add(k + '|' + (z > 28 ? 2 : z > 14 ? 1 : 0));
       const s = seatAtTile.get(k);
@@ -1211,7 +1247,7 @@ window.SC = window.SC || {};
     const hit = hitTest(wx, wy);
     if (hit) { act(hit); return; }
     const [fx, fy] = SC.unIso(wx, wy), i = Math.floor(fx), j = Math.floor(fy);
-    if (walk(i, j)) { closeMenu(); if (!routeTo(me, i, j, null)) toast('Can\'t get there from here.'); }
+    if (walk(i, j) && flAt(i + 0.5, j + 0.5) === viewFloor()) { closeMenu(); if (!routeTo(me, i, j, null)) toast('Can\'t get there from here.'); }
   }
   function act(hit) {
     if (hit.type === 'seat') {
@@ -2152,8 +2188,9 @@ window.SC = window.SC || {};
     const rnd = SC.rng ? SC.rng(zm.start % 2147483647) : Math.random, z = [];
     for (let k = 0; k < ZM_N; k++) {
       const south = rnd() < 0.62;          // the two sides that face the camera
-      const tx = south ? 1.5 + rnd() * (MW - 3) : MW + 0.5;
-      const ty = south ? (tx > 12.5 && tx < 18.5 ? MH + 1.4 : MH + 0.5) : 1.5 + rnd() * (MH - 3);   // stay out on the step by the front door
+      const BW = isInt(world() && world().BW) ? world().BW : MW, BH = isInt(world() && world().BH) ? world().BH : MH;   // the building, not the whole grid
+      const tx = south ? 1.5 + rnd() * (BW - 3) : BW + 0.5;
+      const ty = south ? (tx > 12.5 && tx < 18.5 ? BH + 1.4 : BH + 0.5) : 1.5 + rnd() * (BH - 3);   // stay out on the step by the front door
       const far = 6 + rnd() * 4, side = (rnd() - 0.5) * 6;
       const sx = south ? tx + side : tx + far, sy = south ? ty + far : ty + side;
       const d = Math.hypot(tx - sx, ty - sy);
@@ -2259,7 +2296,8 @@ window.SC = window.SC || {};
     if (dmLater.length) tryf('dm.later', dmTick);
     focusTick(dt);
     if (me) {
-      const [tx, ty] = SC.iso(me.x, me.y, 24), k = 1 - Math.exp(-dt * 6);
+      const [tx, ty] = SC.iso(me.x, me.y, 24), k = 1 - Math.exp(-dt * 6), mf = floorOf(me);
+      if (mf !== camFloor) { camFloor = mf; camX = tx; camY = ty; }
       camX += (tx - camX) * k; camY += (ty - camY) * k;
       pushPresence(false);
     } else { const [tx, ty] = SC.iso(SPAWN[0], SPAWN[1], 24); camX = tx; camY = ty; }
@@ -2583,7 +2621,7 @@ window.SC = window.SC || {};
     get MW() { return MW; }, get MH() { return MH; }, get spawn() { return SPAWN; },
     seats: () => SEATS, beds: () => BEDS, gameTables: () => GTABLES, inters: () => INTER, barista: () => BAR,
     seatById: (id) => seatById.get(String(id)) || null, bedById: (id) => bedById.get(String(id)) || null,
-    walk, findPath, approachOf, zoneAt, zoneId: (s) => zid(s),
+    walk, findPath, approachOf, zoneAt, zoneId: (s) => zid(s), viewFloor, floorOf, floorAt: flAt,
     routeTo: (e, i, j, goal) => routeTo(e, i, j, goal || null), goSeat, goBed, getUp, placeBed, placeSeat, freeBed, seatUser, bedUser, mkEnt, lookOf,
     toast, say, addLog, pushPresence, react: (id) => react(id), people: () => people(), cleanText, rankOf, RANKS,
     gcall, openCreator, setMode, logOff, wake, saveFocus: () => saveFocus(),
