@@ -15,7 +15,7 @@ window.SC = window.SC || {};
     { id: 'pepper', name: 'Pepper', home: ['library', 'hall'], coat: { k: 'solid', b: '#2f2a2d', d: '#1d191b', l: '#4f474b', e: '#e8cf50', o: '#0b090a' } },
     { id: 'miso', name: 'Miso', home: ['cafe', 'tabletop', 'board'], coat: { k: 'calico', b: '#f3ece0', d: '#2f2a2d', l: '#e08a3a', e: '#28323c', o: '#3a2e26' } },
   ];
-  const SLOT = 210, SPEED = 1.15, HOP = 0.42, NOGO = new Set(['garden', 'dorm']), PINK = '#e8949c';
+  const SLOT = 210, SPEED = 1.15, HOP = 0.42, NOGO = new Set(['garden', 'dorm', 'attic']), PINK = '#e8949c';
   let W = 0, H = 0, okT = null, napAll = [], floorAll = [], ready = false, tOverride = null;
   const zoneOfSeat = (s) => { const z = SC.world.zoneAt(s.i + 0.5, s.j + 0.5); return z ? z.id : ''; };
 
@@ -28,7 +28,7 @@ window.SC = window.SC || {};
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const z = w.zoneAt(i + 0.5, j + 0.5), id = z ? z.id : '';
       zid[j * W + i] = id;
-      okT[j * W + i] = w.walkable(i, j) && !(w.isStaff && w.isStaff(i, j)) && !NOGO.has(id) ? 1 : 0;
+      okT[j * W + i] = w.walkable(i, j) && !(w.isStaff && w.isStaff(i, j)) && !NOGO.has(id) && !(w.portalAt && w.portalAt(i, j)) ? 1 : 0;   // cats stay downstairs, off the stairs
     }
     const ok = (i, j) => i >= 0 && j >= 0 && i < W && j < H && okT[j * W + i] === 1;
     napAll = w.seats.filter((s) => (s.kind === 'sofa' || s.kind === 'armchair' || s.kind === 'beanbag') && Array.isArray(s.approach) && ok(s.approach[0], s.approach[1]));

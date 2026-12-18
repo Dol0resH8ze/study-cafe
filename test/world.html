@@ -29,7 +29,8 @@
   const sp = [Math.floor(Wd.spawn[0]), Math.floor(Wd.spawn[1])];
   check(Wd.walkable(sp[0], sp[1]), 'spawn ' + Wd.spawn + ' walkable, zone=' + Wd.zoneAt(Wd.spawn[0], Wd.spawn[1]).id);
   const seen = new Set([key(sp[0], sp[1])]), q = [sp];
-  while (q.length) { const [i, j] = q.shift(); for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) if (Wd.walkable(a, b) && !seen.has(key(a, b))) { seen.add(key(a, b)); q.push([a, b]); } }
+  const hop = new Map(); for (const p of (Wd.portals || [])) { hop.set(key(p.a[0], p.a[1]), p.b); hop.set(key(p.b[0], p.b[1]), p.a); }
+  while (q.length) { const [i, j] = q.shift(); const hp = hop.get(key(i, j)); for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]].concat(hp ? [hp] : [])) if (Wd.walkable(a, b) && !seen.has(key(a, b))) { seen.add(key(a, b)); q.push([a, b]); } }
   let walk = 0; for (let j = 0; j < Wd.H; j++) for (let i = 0; i < Wd.W; i++) if (Wd.walkable(i, j)) walk++;
   out('walkable tiles ' + walk + ', reachable from spawn (4-neighbour BFS) ' + seen.size + (walk - seen.size ? ' (' + (walk - seen.size) + ' isolated decorative pockets)' : ''));
   const reach = (p) => p && seen.has(key(p[0], p[1]));
@@ -78,14 +79,29 @@
   check(Wd.walkable(Bz.orderSpot[0], Bz.orderSpot[1]) && reach(Bz.orderSpot) && adj(Bz.orderSpot, Bz.counter.i, Bz.counter.j) && Math.abs(Bz.till[0] - (Bz.counter.i + 0.5)) < 0.01,
     'orderSpot ' + Bz.orderSpot + ' walkable+reachable, in front of till counter ' + JSON.stringify(Bz.counter));
   const zt = {}; for (let j = 0; j < Wd.H; j++) for (let i = 0; i < Wd.W; i++) { const z = Wd.zoneAt(i + 0.5, j + 0.5); zt[z.id] = (zt[z.id] || 0) + 1; }
-  check(['cafe', 'library', 'arcade', 'tabletop', 'dorm', 'hall', 'lobby', 'garden', 'board'].every((z) => zt[z] > 0), 'zones ' + JSON.stringify(zt) + ' quiet=' + Wd.zones.filter((z) => z.quiet).map((z) => z.id));
+  check(['cafe', 'library', 'arcade', 'tabletop', 'dorm', 'hall', 'lobby', 'garden'].every((z) => zt[z] > 0), 'zones ' + JSON.stringify(zt) + ' quiet=' + Wd.zones.filter((z) => z.quiet).map((z) => z.id));
+  // round 5: the attic (floor 1, up the secret bookcase in the library) and the library whiteboard corner
+  const fl = (p) => Wd.floorAt ? Wd.floorAt(p[0] + 0.5, p[1] + 0.5) : 0;
+  const pt = (Wd.portals || [])[0];
+  check(pt && Wd.walkable(pt.a[0], pt.a[1]) && Wd.walkable(pt.b[0], pt.b[1]) && fl(pt.a) === 0 && fl(pt.b) === 1 && Wd.zoneAt(pt.a[0] + 0.5, pt.a[1] + 0.5).id === 'library',
+    'stairs portal ' + JSON.stringify(pt) + ': library tile (floor 0) to attic tile (floor 1)');
+  const aSeats = Wd.seats.filter((s) => Wd.zoneAt(s.i + 0.5, s.j + 0.5).id === 'attic');
+  check(aSeats.length >= 10 && aSeats.filter((s) => s.study && s.table).length >= 10 && aSeats.every((s) => fl([s.i, s.j]) === 1 && reach(s.approach)),
+    'attic: ' + aSeats.length + ' seats, ' + aSeats.filter((s) => s.study && s.table).length + ' study seats at the big table, all reachable via the stairs');
+  const zA = Wd.zoneAt(Wd.attic.x0 + 3.5, Wd.attic.y0 + 3.5);
+  check(zA.id === 'attic' && zA.name === 'The Attic' && Wd.openAir(Wd.attic.x0 + 3.5, Wd.attic.y0 + 3.5) === 0 && fl([20, 10]) === 0 && fl([39, 28]) === 0, 'attic zone "' + zA.name + '", indoors, ground floor is floor 0');
+  const wbs = Wd.interactables.filter((it) => it.kind === 'whiteboard');
+  check(wbs.length >= 1 && wbs.every((it) => Wd.zoneAt(it.approach[0] + 0.5, it.approach[1] + 0.5).id === 'library' && reach(it.approach)) && Wd.seats.some((s) => Math.hypot(s.i - wbs[0].i, s.j - wbs[0].j) < 3.5),
+    'whiteboard in the library corner at ' + wbs.map((it) => it.i + ',' + it.j).join(' ') + ', with seats near it');
+  const secret = Wd.interactables.find((it) => it.kind === 'secret'), down = Wd.interactables.find((it) => it.kind === 'stairs');
+  check(secret && secret.i === pt.a[0] && secret.j === pt.a[1] && down && fl([down.i, down.j]) === 1, 'secret bookcase on the portal tile, "Stairs down" upstairs');
   out(fails ? fails + ' CHECKS FAILED' : 'ALL CHECKS PASSED', !!fails);
 
   /* ---------------- fake state + render ---------------- */
   const ROOMS = {
     cafe: { r: [10, 0, 28, 14], v: [18.5, 4.5] }, library: { r: [0, 0, 11, 14], v: [5.5, 3.5] }, dorm: { r: [27, 0, 41, 14], v: [33.5, 10.5] },
     hall: { r: [0, 12, 41, 19], v: [20.5, 15.5] }, lobby: { r: [10, 17, 20, 31], v: [15, 26.5] }, tabletop: { r: [0, 18, 12, 31], v: [5.5, 24.5] },
-    arcade: { r: [17, 18, 32, 31], v: [24.5, 24.5] }, garden: { r: [30, 18, 42, 31], v: [35.5, 26.5] }, board: { r: [31, 15, 42, 26], v: [37.5, 20.5] },
+    arcade: { r: [17, 18, 32, 31], v: [24.5, 24.5] }, garden: { r: [30, 18, 42, 31], v: [35.5, 26.5] }, board: { r: [-1, -1, 12, 7], v: [8.5, 2.5] }, attic: { r: [53, 3, 69, 14], v: [61.5, 9.5], floor: 1 }, nook: { r: [31, 15, 42, 26], v: [37.5, 20.5] },
     outside: { r: [-3, 16, 44, 37], v: [20.5, 15.5] }, street: { r: [6, 27, 30, 37], v: [20.5, 15.5] }, east: { r: [36, 2, 46, 20], v: [20.5, 15.5] }, map: { r: [-6, -6, 46, 37], v: [20.5, 15.5] }, noviewer: { r: [-6, -6, 46, 37], v: null },
   };
   const room = (location.hash || '#cafe').slice(1), R = ROOMS[room] || ROOMS.cafe;
@@ -93,13 +109,17 @@
   const rng = SC.rng(7), look = () => { const L = SC.chars.randomLook(); return L; };
   const state = { viewer: R.v ? { x: R.v[0], y: R.v[1] } : null, sitters: new Map(), sleepers: new Map(), games: new Map() };
   const chars = [];
-  const sitList = Wd.seats.filter((s, k) => k % 2 === 0 || s.gameTable === 'table-1' || s.gameTable === 'table-4');
+  const sitList = Wd.seats.filter((s, k) => (room === 'attic') === !!(Wd.floorAt && Wd.floorAt(s.i + 0.5, s.j + 0.5))).filter((s, k) => k % 2 === 0 || s.gameTable === 'table-1' || s.gameTable === 'table-4');
   for (const s of sitList) {
     state.sitters.set(s.id, { studying: s.study, item: rng() < 0.55 ? 'cup' : null });
     const L = look(), p = SC.iso(s.i + 0.5, s.j + 0.5);
     chars.push({ d: s.i + s.j + 1, layer: 1, draw: (c) => SC.chars.drawCharacter(c, L, p[0], p[1], { pose: 'sit', dir: SC.FACE[s.facing], seatZ: s.seatZ, t: 1.3, holding: null }) });
   }
   for (const k of [0, 6, 10]) state.sleepers.set(Wd.beds[k].id, { look: look() });
+  // decorated beds (round 5): one of each poster, a few blankets
+  state.bedDecor = new Map([['bed-2', { blanket: 'teal', poster: 'sky' }], ['bed-3', { blanket: 'rose', poster: 'cat' }], ['bed-5', { blanket: 'honey', poster: 'cheer' }],
+    ['bed-7', { blanket: 'lilac', poster: 'peaks' }], ['bed-8', { blanket: 'sage', poster: 'plant' }], ['bed-10', { blanket: 'night', poster: 'planet' }],
+    ['bed-11', { blanket: 'sky', poster: 'wave' }], ['bed-13', { blanket: 'tomato', poster: 'coffee' }], [Wd.beds[0].id, { blanket: 'night', poster: 'none' }]]);
   state.games.set('table-1', { kind: 'chess' }); state.games.set('table-4', { kind: 'checkers' });
   const standers = [[16.5, 1.5, 0, 'cup'], [19.5, 3.5, 4], [20.5, 4.2, 5], [15.5, 8.5, 1], [23.5, 2.5, 7], [5.5, 2.5, 0], [1.5, 8.5, 6], [8.5, 7.5, 2],
     [32.5, 10.5, 0], [30.5, 2.5, 3], [20.5, 15.5, 1], [8.5, 16.5, 6], [33.5, 15.5, 2], [15.5, 27.5, 4], [14.5, 22.5, 0], [5.5, 24.5, 7], [9.5, 20.5, 1],
@@ -108,7 +128,7 @@
     [19.4, 22.5, 2], [12.0, 23.5, 2], [27.5, 18.5, 4], [10.0, 8.5, 6], [26.5, 9.2, 0], [31.5, 6.5, 0], [35.5, 18.5, 1]];
   for (const [x, y, dir, hold] of standers) { const L = look(), p = SC.iso(x, y); chars.push({ d: x + y, layer: 1, draw: (c) => SC.chars.drawCharacter(c, L, p[0], p[1], { pose: 'stand', dir, t: 0.4, holding: hold || null }) }); }
 
-  function viewOf(r) { const [i0, j0, i1, j1] = r; return { x0: (i0 - j1) * 24 - 8, y0: (i0 + j0) * 12 - 96, x1: (i1 - j0) * 24 + 8, y1: (i1 + j1) * 12 + 14 }; }
+  function viewOf(r) { const [i0, j0, i1, j1] = r; return { x0: (i0 - j1) * 24 - 8, y0: (i0 + j0) * 12 - 96 - (R.floor ? 60 : 0), x1: (i1 - j0) * 24 + 8, y1: (i1 + j1) * 12 + 14, floor: R.floor || 0 }; }
   function render(view, now) {
     const cv = document.createElement('canvas'); cv.width = view.x1 - view.x0; cv.height = view.y1 - view.y0;
     const c = cv.getContext('2d'); c.imageSmoothingEnabled = false;

@@ -22,6 +22,10 @@
      escape()                       Escape was pressed; return true if this mod closed something
      pickBed(e)                     choose a bed for e when logging off; return a bed or null
      slept(e) / woke(e)             the player fell asleep in bed / woke up
+     card(e)                        the person card for e is opening (add rows to #pcard before it is placed)
+     wbStroke(stroke) / wbUndo(stroke) / wbMine() / wbWipe()   whiteboard changes (used to save strokes)
+     boardKey() / boardRows(rows)   extra rows for the weekly board (the class board when signed in)
+     focusTimer()                   a shared timer that replaces the pomodoro: { phase, left, label }
 */
 window.SC = window.SC || {};
 (function (SC) {
