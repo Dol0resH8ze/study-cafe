@@ -29,7 +29,7 @@ window.SC = window.SC || {};
   'use strict';
   const SAVE_DELAY = 4000;                  // ms after a change before it is sent
   const ACCT_PREFIX = 'studycafe.v5.acct.';
-  const DEVICE_ONLY = /^studycafe\.v5\.(acct\.|session$|guest$|scores$)/;   // never part of a player's progress
+  const DEVICE_ONLY = /^studycafe\.v5\.(acct\.|session$|guest$|hello$|scores$)/;   // never part of a player's progress
   const subs = [];
   const notify = (k) => { for (const f of subs) { try { f(k); } catch (e) { console.warn(e); } } };
   const ls = {
