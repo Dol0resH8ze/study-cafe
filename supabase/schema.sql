@@ -67,6 +67,7 @@ create table if not exists public.cafe_scores (
   primary key (machine, game, user_id)
 );
 create index if not exists cafe_scores_top_idx on public.cafe_scores (machine, game, score desc, at);
+create index if not exists cafe_scores_user_idx on public.cafe_scores (user_id);
 
 -- saved whiteboard strokes; a board's epoch goes up each time someone wipes it
 create table if not exists public.cafe_boards (
@@ -258,11 +259,24 @@ end $$;
 -- p_info = { room, name, look, asleep, bed, decor, week, wm (week minutes), fm (focus minutes) }
 create or replace function public.cafe_heartbeat(p_token text, p_info jsonb) returns jsonb
 language plpgsql security definer set search_path = public, extensions, pg_temp as $$
-declare v uuid := public.cafe__uid(p_token); i jsonb := coalesce(p_info, '{}'::jsonb); wk text;
+declare v uuid := public.cafe__uid(p_token); i jsonb := coalesce(p_info, '{}'::jsonb); wk text; wm int; wmax int;
+  old public.cafe_players%rowtype;
 begin
   if v is null then return jsonb_build_object('ok', false, 'error', 'signed_out'); end if;
   if jsonb_typeof(i) <> 'object' or octet_length(i::text) > 4096 then return jsonb_build_object('ok', false, 'error', 'bad_data'); end if;
   wk := substring(i ->> 'week' from '^\d{4}-\d{2}-\d{2}$');
+  if wk is not null and (wk::date > current_date + 1 or wk::date < current_date - 8) then wk := null; end if;
+  -- minutes this week can't grow faster than time passes: at most the time since Monday (14 h of slack for time
+  -- zones), and at most the time since the last heartbeat on top of the last value
+  wm := least(greatest(coalesce(public.cafe__int(i -> 'wm'), 0), 0), 10080);
+  if wk is not null then
+    wmax := greatest(0, floor(extract(epoch from now() - (wk::date - interval '14 hours')) / 60));
+    select * into old from public.cafe_players where user_id = v;
+    if found and old.week_id = wk then
+      wmax := least(wmax, old.week_min + 2 + ceil(extract(epoch from now() - old.last_seen) / 60));
+    end if;
+    wm := least(wm, wmax);
+  end if;
   insert into public.cafe_players as p (user_id, room, name, look, asleep, bed, decor, week_id, week_min, focus_min, last_seen)
   values (v,
     coalesce(substring(i ->> 'room' from '^[A-Za-z0-9_-]{1,40}$'), 'main'),
@@ -272,7 +286,7 @@ begin
     substring(i ->> 'bed' from '^[A-Za-z0-9_:.-]{1,40}$'),
     case when jsonb_typeof(i -> 'decor') = 'object' and octet_length((i -> 'decor')::text) <= 300 then i -> 'decor' end,
     wk,
-    least(greatest(coalesce(public.cafe__int(i -> 'wm'), 0), 0), 10080),
+    wm,
     least(greatest(coalesce(public.cafe__int(i -> 'fm'), 0), 0), 10000000),
     now())
   on conflict (user_id) do update set
@@ -319,6 +333,10 @@ begin
   if v is null then return jsonb_build_object('ok', false, 'error', 'signed_out'); end if;
   if m is null or p_score is null or p_score < 0 or p_score > 10000000 then return jsonb_build_object('ok', false, 'error', 'bad_score'); end if;
   nm := coalesce(public.cafe__clean(p_name, 20), (select name from public.cafe_players where user_id = v), 'Student');
+  if not exists (select 1 from public.cafe_scores where machine = m and game = g and user_id = v)
+     and (select count(*) from public.cafe_scores where user_id = v) >= 300 then
+    return jsonb_build_object('ok', false, 'error', 'too_many');
+  end if;
   insert into public.cafe_scores as s (machine, game, user_id, name, score, at) values (m, g, v, nm, p_score::int, now())
   on conflict (machine, game, user_id) do update set score = excluded.score, name = excluded.name, at = now()
     where excluded.score > s.score
@@ -382,6 +400,7 @@ begin
   -- at most 300 strokes per player and 1500 per board: the oldest go first
   delete from public.cafe_strokes where id in (select id from public.cafe_strokes where board = p_board and user_id = v order by id desc offset 300);
   delete from public.cafe_strokes where id in (select id from public.cafe_strokes where board = p_board order by id desc offset 1500);
+  delete from public.cafe_strokes where id in (select id from public.cafe_strokes where user_id = v order by created_at desc, id desc offset 3000);
   return jsonb_build_object('ok', true, 'id', nid, 'epoch', p_epoch);
 end $$;
 
@@ -409,8 +428,8 @@ begin
   if p_board is null or p_board !~ '^[A-Za-z0-9_:.-]{1,60}$' or p_epoch is null or p_epoch < 1 or p_epoch > 1000000 then
     return jsonb_build_object('ok', false, 'error', 'bad_board');
   end if;
-  insert into public.cafe_boards (board, epoch) values (p_board, 0) on conflict (board) do nothing;
   select epoch into cur from public.cafe_boards where board = p_board for update;
+  if not found then return jsonb_build_object('ok', true, 'epoch', 0); end if;   -- nothing saved on it yet
   if p_epoch <= cur then return jsonb_build_object('ok', true, 'epoch', cur); end if;
   nxt := cur + 1;
   update public.cafe_boards set epoch = nxt, updated_at = now() where board = p_board;

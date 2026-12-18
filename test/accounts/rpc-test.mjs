@@ -55,7 +55,8 @@ ok((await rpc('cafe_weekly', { p_week_id: 'bad' })).length === 0, 'weekly with a
 r = await rpc('cafe_heartbeat', { p_token: tok, p_info: { room, name: 'x'.repeat(50), look: { junk: 'y'.repeat(3000) }, wm: 99999, fm: -5, week } });
 const wk2 = await rpc('cafe_weekly', { p_week_id: week });
 const mine = wk2.find((x) => x.uid === pid);
-ok(r.ok && mine && mine.name.length === 20 && mine.minutes === 10080 && mine.fm === 0, 'heartbeat caps name / minutes', mine);
+ok(r.ok && mine && mine.name.length === 20 && mine.minutes >= 97 && mine.minutes <= 98 && mine.fm === 0, 'heartbeat caps name; week minutes grow no faster than time', mine);
+ok((await rpc('cafe_wipe_board', { p_board: 'nothing-here-' + uname, p_epoch: 3 })).epoch === 0, 'wiping an unknown board creates nothing');
 
 // scores
 const mach = 'cab-' + Math.random().toString(36).slice(2, 6);
