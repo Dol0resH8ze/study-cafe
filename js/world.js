@@ -768,11 +768,13 @@ window.SC = window.SC || {};
     f(m - 1 / 48, m + 1 / 48, z0 + 2, z1 - 2, S('#3a2a22')); f(a0 + 0.05, a1 - 0.05, mz, mz + 1, S('#3a2a22'));
     f(a0 + 0.1, a0 + 0.16, mz + 3, z1 - 4, 'rgba(255,255,255,0.22)');
     f(a0 - 0.09, a1 + 0.09, z0 - 3, z0, S('#c9b89a')); f(a0 - 0.09, a1 + 0.09, z0 - 1, z0, S('#e2d6be'));
+    if (SEASON === 'winter') { f(a0 - 0.09, a1 + 0.09, z0, z0 + 2, SN.mid); f(a0 - 0.08, a1 + 0.08, z0 + 1, z0 + 2, SN.top); f(a0 - 0.06, a1 + 0.06, z1 + 4, z1 + 6, SN.top); }
     if (box) {                                                                         // flower box under the sill
       if (ax === 'y') B(c, a0 - 0.04, k, a1 - a0 + 0.08, 0.16, 6, z0 - 10, '#6b4630', { top: '#4a3226' });
       else B(c, k, a0 - 0.04, 0.16, a1 - a0 + 0.08, 6, z0 - 10, '#6b4630', { top: '#4a3226' });
       const rr = SC.rng(Math.round(a0 * 31 + k * 7));
       for (let q = 0; q < 9; q++) { const u = a0 + 0.02 + rr() * (a1 - a0 - 0.04), qq = ax === 'y' ? isoF(u, k + 0.08, z0 - 4) : isoF(k + 0.08, u, z0 - 4); P.ellipse(c, qq[0], qq[1] - 1, 2, 1.6, LEAF[(q % 3) + 1]); if (q % 2) PX(c, qq[0] + (q % 3) - 1, qq[1] - 2, ['#f2d06a', '#e87a9a', '#f4efe4', '#c86a4a'][q % 4]); }
+      if (SEASON === 'winter') for (let q = 0; q < 6; q++) { const u = a0 + 0.05 + q * (a1 - a0 - 0.1) / 5, qq = ax === 'y' ? isoF(u, k + 0.08, z0 - 3) : isoF(k + 0.08, u, z0 - 3); P.ellipse(c, qq[0], qq[1] - 1, 2.6, 1.3, SN.top); }
     }
   }
   function hedgeBox(c, x0, y0, x1, y1, seed) {
@@ -782,11 +784,12 @@ window.SC = window.SC || {};
     for (let q = 0; q < 30; q++) { const p = isoF(x0 + rr() * (x1 - x0), y0 + rr() * (y1 - y0), hh); P.ellipse(c, p[0], p[1], 2.4, 1.5, LEAF[[0, 4, 1, 0][(rr() * 4) | 0]]); }
     for (let q = 0; q < 26; q++) { const p = isoF(x0 + rr() * (x1 - x0), y1, 2 + rr() * (hh - 4)); P.ellipse(c, p[0], p[1], 2, 1.5, LEAF[1 + ((rr() * 3) | 0)]); }
     for (let q = 0; q < 18; q++) { const p = isoF(x1, y0 + rr() * (y1 - y0), 2 + rr() * (hh - 4)); P.ellipse(c, p[0], p[1], 2, 1.5, LEAF[2 + ((rr() * 2) | 0)]); }
-    for (let q = 0; q < 5; q++) { const p = isoF(x0 + rr() * (x1 - x0), y1, 4 + rr() * 10); PX(c, p[0], p[1], ['#f2efe2', '#e8d36a', '#e89ab0'][q % 3]); }
+    if (SEASON === 'winter') hedgeSnow(c, x0, y0, x1, y1, hh, seed);
+    else for (let q = 0; q < 5; q++) { const p = isoF(x0 + rr() * (x1 - x0), y1, 4 + rr() * 10); PX(c, p[0], p[1], ['#f2efe2', '#e8d36a', '#e89ab0'][q % 3]); }
   }
   function outerSprite(sg, cut) {
     const wide = sg.k === 'door' || sg.x1 > 1.2;
-    return P.sprite('O|' + sg.side + sg.n + '|' + sg.k + '|' + (cut ? 1 : 0), wide ? 112 : 72, 150, 40, 110, (c) => {
+    return P.sprite('O|' + sg.side + sg.n + '|' + sg.k + '|' + (cut ? 1 : 0) + '|' + SEASON, wide ? 112 : 72, 150, 40, 110, (c) => {
       const h = cut ? Z.wallCut : Z.wall, S = sg.side === 'S';
       if (sg.k === 'hedge') { if (S) hedgeBox(c, sg.x0, 0, sg.x1, 0.5, 71 + sg.n); else hedgeBox(c, 0, sg.y0, 0.5, 1, 171 + sg.n); return; }
       const cap = { top: CAP, left: sh(BRICK, -0.08), right: sh(BRICK, -0.28) };
@@ -807,16 +810,19 @@ window.SC = window.SC || {};
           const m = isoF((u + v) / 2, AW[0], AW[1] - 6); P.rect(c, m[0] - 2, m[1], 4, 1, sh(col, -0.12));
         }
         LINE(c, isoF(-0.12, AW[0], AW[1] - 5), isoF(2.12, AW[0], AW[1] - 5), 'rgba(40,24,18,0.5)');
+        if (SEASON === 'winter') doorWinter(c, h);
         return;
       }
       if (S) {
         B(c, sg.x0, 0, sg.x1 - sg.x0, OT, h, 0, CAP, cap); brickFace(c, 'y', OT, sg.x0, sg.x1, h, 0, sg.n);
         if (!cut) LINE(c, isoF(sg.x0, OT, h), isoF(sg.x1, OT, h), CAPE);
         if (!cut && sg.k === 'win') extWindow(c, 'y', OT, 0.22, 0.78, 22, 54, GLOW[sg.g], 0, CURT[sg.g], sg.g === 'w');
+        if (!cut && SEASON === 'winter') snowCap(c, sg.x0, 0, sg.x1, OT, h, sg.n, 'S');
       } else {
         B(c, 0, sg.y0, OT, 1 - sg.y0, h, 0, CAP, { top: CAP, left: sh(BRICK, -0.2), right: sh(BRICK, -0.16) }); brickFace(c, 'x', OT, sg.y0, 1, h, XD, sg.n + 100);
         if (!cut) LINE(c, isoF(OT, sg.y0, h), isoF(OT, 1, h), CAPE);
         if (!cut && sg.k === 'win') extWindow(c, 'x', OT, 0.22, 0.78, 22, 54, GLOW[sg.g], XD, CURT[sg.g], false);
+        if (!cut && SEASON === 'winter') snowCap(c, 0, sg.y0, OT, 1, h, sg.n + 500, 'E');
       }
     });
   }
@@ -1673,6 +1679,12 @@ window.SC = window.SC || {};
         });
         continue;
       }
+      if (o.t === 'plantTall' && o.i === 12 && o.j === 19) {          // the lobby corner: a decorated tree in winter
+        let ts = null; treeAt = o;
+        const tsp = () => ts || (ts = spr('obj|plantTall|12,19', (c) => DRAW[o.t](c, o)));
+        addD(o.i + o.j + 1, 0, px, py, TREX, (ctx) => { if (SEASON === 'winter') drawWinterTree(ctx, o); else P.blit(ctx, tsp(), px, py); });
+        continue;
+      }
       const key = 'obj|' + o.t + '|' + o.i + ',' + o.j;
       let sc = null;
       const sp = () => sc || (sc = spr(key, (c) => DRAW[o.t](c, o)));
@@ -1709,7 +1721,7 @@ window.SC = window.SC || {};
     }
     // front outer walls (south + east), one segment per tile
     const seg = (sg, px, py, d) => {
-      const ss = [null, null], full = () => ss[0] || (ss[0] = outerSprite(sg, false)), cut = () => ss[1] || (ss[1] = outerSprite(sg, true));
+      const full = () => outerSprite(sg, false), cut = () => outerSprite(sg, true);      // cached by key, which has the season
       if (sg.k === 'hedge') { addD(d, 0, px, py, OEXT, (ctx) => P.blit(ctx, full(), px, py)); return; }
       const w = mkCut('O' + sg.side + sg.n, sg.fo, sg.side === 'E' ? [W - 1, W] : [sg.n, sg.n]);
       addD(d, 0, px, py, OEXT, (ctx) => fadeBlit(ctx, w, full, cut, px, py));
@@ -1870,6 +1882,13 @@ window.SC = window.SC || {};
       if (hid[si] > 0.5 || hash(b, tk) < 0.82 || !inV(x, y, 4)) continue;
       ctx.globalAlpha = pa * 0.5; P.rect(ctx, x - 1, y - 1, 3, 4, col); ctx.globalAlpha = pa; P.rect(ctx, x, y, 1, 2, '#ffffff');
     }
+    if (SEASON === 'winter' && treeAt) {                     // the lobby tree glows softly, the star a little brighter
+      const q = isoF(treeAt.i + 0.5, treeAt.j + 0.5, 0);
+      if (inV(q[0], q[1] - 50, 90)) {
+        ctx.globalAlpha = pa * (0.8 + 0.2 * Math.sin(t * 1.7)); P.blit(ctx, glowSprite('255,214,140', 0.5), q[0], q[1] - 34);
+        ctx.globalAlpha = pa * 0.85; P.blit(ctx, glowSprite('255,226,150', 0.22), q[0], q[1] - 78); ctx.globalAlpha = pa;
+      }
+    }
     // espresso steam
     const m = iso(13.5, 0.3, 46);
     if (inV(m[0], m[1], 20)) for (let k = 0; k < 3; k++) {
@@ -1884,6 +1903,244 @@ window.SC = window.SC || {};
   const RZ = 124, RSPD = 330, RFALL = RZ / RSPD, RSPL = 0.36, RCYC = RFALL + RSPL, RSL = 0.17;
   const REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   let rainOn = true;
+
+  /* ---- winter (round 5): snow instead of rain; snow on the ground outside, the hedges, window sills and wall tops;
+     a decorated tree in the lobby, a garland in the cafe, wreaths on the front door and in the library.
+     Saved per player in SC.store 'studycafe.v5.season'. The floor is a cached canvas, so a change rebuilds it; the
+     facade sprites carry the season in their cache keys, and everything else for winter is drawn live. */
+  const K_SEASON = 'studycafe.v5.season';
+  let SEASON = 'none', seasonRead = false, seasonHooked = false, treeAt = null;
+  const storedSeason = () => { try { return SC.store && SC.store.get(K_SEASON, 'none') === 'winter' ? 'winter' : 'none'; } catch (e) { return 'none'; } };
+  function readSeason() {
+    if (!seasonRead && SC.store) {
+      seasonRead = true; SEASON = storedSeason();
+      if (SEASON === 'winter') setTimeout(() => { try { document.dispatchEvent(new CustomEvent('cafe:season', { detail: { season: SEASON } })); } catch (e) { /* */ } }, 0);   // let listeners know the saved season
+    }
+    if (!seasonHooked && SC.store && typeof SC.store.onChange === 'function') {
+      seasonHooked = true;
+      SC.store.onChange((k) => { if (!k || k === K_SEASON) { const v = storedSeason(); if (v !== SEASON) applySeason(v); } });
+    }
+    return SEASON;
+  }
+  function applySeason(s) {
+    SEASON = s;
+    if (ready) buildFloor();
+    try { document.dispatchEvent(new CustomEvent('cafe:season', { detail: { season: s } })); } catch (e) { /* no events here */ }
+  }
+  function setSeason(s) {
+    s = s === 'winter' ? 'winter' : 'none'; readSeason();
+    try { if (SC.store) SC.store.set(K_SEASON, s); } catch (e) { /* not saved */ }
+    if (s !== SEASON) applySeason(s);
+    return SEASON;
+  }
+  const SNOWC = [150, 162, 192], SNOWB = [212, 222, 244], ICE = [66, 80, 108];
+  const SN = { top: '#d5ddef', mid: '#bdc7e0', side: '#a6b1ce', dim: '#929dbb' };
+  function snoise(x, y) {                          // smooth value noise, 0..1
+    const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+    const a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  }
+  function snowPx(col, k, x, y, sx, sy) {          // floor colour of an open-air pixel under snow -> WETC
+    let r = col[0] * k, g = col[1] * k, b = col[2] * k;
+    const hs = hardAt(x, y), n = snoise(x * 1.7, y * 1.7) * 0.6 + snoise(x * 5.3 + 7, y * 5.3) * 0.4;
+    let cov = hs === 1 ? 0.5 + n * 0.36 : 0.8 + n * 0.18;
+    if (hs === 1 && y > H + 3.12 && y < H + 7) {     // the street: slushy tyre tracks in both lanes
+      const t = y - H; for (const c of [3.7, 4.4, 5.7, 6.4]) if (Math.abs(t - c) < 0.12) cov *= 0.3;
+    }
+    if (hs === 1 && puddleAt(x, y) > 0) { r += (ICE[0] - r) * 0.8; g += (ICE[1] - g) * 0.8; b += (ICE[2] - b) * 0.8; cov *= 0.15; }   // frozen puddles
+    const S = hash(Math.floor(sx) * 3 + 1, Math.floor(sy) * 7 + 2) > 0.992 ? SNOWB : SNOWC, sd = 0.86 + n * 0.14;   // drifts and a few glints
+    r += (S[0] * sd - r) * cov; g += (S[1] * sd - g) * cov; b += (S[2] * sd - b) * cov;
+    WETC[0] = r; WETC[1] = g; WETC[2] = b;
+  }
+  // gentle snowfall, laid out like the rain (per tile, stateless) but slow, drifting, and with no splashes
+  const SSPD = 20, SFALL = RZ / SSPD, SLAND = 1.4, SCYC = SFALL + SLAND, SSTY = [[], []];
+  for (let a = 0; a < 6; a++) { SSTY[0].push('rgba(226,232,250,' + (0.25 + a * 0.13).toFixed(2) + ')'); SSTY[1].push('rgba(255,236,206,' + (0.3 + a * 0.13).toFixed(2) + ')'); }
+  function snowDrawables(out, v) {
+    rainLights();
+    const t = NOW / 1000, dens = REDUCED ? 0.06 : 0.22;
+    for (const b of BANDS.values()) b.list.length = 0;
+    const a0 = Math.floor((v.x0 - 30) / 24) - 1, a1 = Math.ceil((v.x1 + 30) / 24) + 1;
+    const b0 = Math.floor((v.y0 - 8) / 12) - 1, b1 = Math.ceil((v.y1 + RZ + 8) / 12) + 1;
+    for (let bb = b0; bb <= b1; bb++) for (let aa = a0; aa <= a1; aa++) {
+      if ((aa + bb) & 1) continue;
+      const i = (aa + bb) >> 1, j = (bb - aa) >> 1, cap = rainCap(i, j);
+      if (!cap) continue;
+      for (let s = 0; s < 2; s++) {
+        const h0 = hash(i * 31 + s * 17 + 3, j * 57 + 11), u = t / SCYC + h0, c = Math.floor(u), f = (u - c) * SCYC;
+        if (hash(i * 131 + c * 7 + 1, j * 71 + s * 13 + c) > dens) continue;
+        const x = i + hash(i * 37 + c * 11 + 5, j * 29 + s * 3), y = j + hash(i + c * 3 + 9, j * 5 + s * 7 + c);
+        const fa = openAir(x, y); if (!fa) continue;
+        const gx = (x - y) * 24, gy = (x + y) * 12;
+        let lit = 0;
+        for (const L of RLIGHT) { const dd = Math.hypot(x - L[0], y - L[1]); if (dd < L[2]) lit = Math.max(lit, 1 - dd / L[2]); }
+        const back = (x < -0.05 && y < H + 0.5) || (y < -0.05 && x < W + 0.5);
+        const list = back ? band('b', -1.5e6) : band(Math.floor(x + y), Math.floor(x + y) + 0.95);
+        if (f < SFALL) {
+          const z = RZ - f * SSPD; if (z > cap) continue;
+          const sx = gx + z * 0.06 + (REDUCED ? 0 : Math.sin(t * (0.8 + h0 * 0.9) + h0 * 40) * 3), sy = gy - z;
+          if (sx < v.x0 - 4 || sx > v.x1 + 4 || sy < v.y0 - 4 || sy > v.y1 + 4) continue;
+          list.push(0, sx, sy, h0 > 0.55 ? 2 : 1, Math.min(5, Math.round((0.5 + h0 * 0.5) * fa * 5 + lit * 2)), lit > 0.3 ? 1 : 0);
+        } else {
+          if (gx < v.x0 - 4 || gx > v.x1 + 4 || gy < v.y0 - 4 || gy > v.y1 + 4 || hardAt(x, y) < 0) continue;
+          list.push(1, gx, gy, (f - SFALL) / SLAND, fa, lit > 0.3 ? 1 : 0);
+        }
+      }
+    }
+    for (const b of BANDS.values()) if (b.list.length) out.push({ d: b.d, layer: 3, draw: (ctx) => drawSnow(ctx, b.list) });
+  }
+  function drawSnow(ctx, L) {
+    for (let n = 0; n < L.length; n += 6) {
+      const k = L[n], x = Math.round(L[n + 1]), y = Math.round(L[n + 2]);
+      if (k === 0) {
+        const a = L[n + 4]; if (a <= 0) continue;
+        ctx.fillStyle = SSTY[L[n + 5]][a]; ctx.fillRect(x, y, L[n + 3], L[n + 3]);
+      } else {                                       // a flake that just landed, melting into the snow
+        const p = L[n + 3]; if (p > 0.6) continue;
+        ctx.fillStyle = 'rgba(236,242,255,' + ((1 - p / 0.6) * 0.45 * L[n + 4]).toFixed(2) + ')'; ctx.fillRect(x, y - 1, 1, 1);
+      }
+    }
+  }
+  // seen from inside: flakes drifting down past the back windows
+  function windowSnow(out, v) {
+    const t = NOW / 1000;
+    for (const w of DRIPS) {
+      if (w.bx1 < v.x0 || w.bx0 > v.x1 || w.by1 < v.y0 || w.by0 > v.y1) continue;
+      out.push({ d: -1e6 + 1.5, layer: 0, draw: (ctx) => {
+        const span = w.z1 - w.z0;
+        for (let q = 0; q < w.n; q++) {
+          const sp = 4 + hash(q, 7) * 5, ph = t * sp / span + hash(q * 7, 3), z = w.z1 - (ph - Math.floor(ph)) * span;
+          const a = w.a0 + 0.06 + hash(q * 13 + 1, Math.round(w.a0 * 97)) * (w.a1 - w.a0 - 0.12) + (REDUCED ? 0 : Math.sin(t * 1.1 + q) * 0.04);
+          const p = w.ax === 'y' ? isoF(a, 0, z) : isoF(0, a, z);
+          ctx.fillStyle = q % 3 ? 'rgba(232,238,255,0.6)' : 'rgba(255,255,255,0.85)'; ctx.fillRect(Math.round(p[0]), Math.round(p[1]), 1, 1);
+        }
+      } });
+    }
+  }
+  // the back walls in winter (drawn live over their cached canvas): snow on the wall tops, a drift at the foot of
+  // each window, a garland in the cafe and a wreath in the library
+  function winterBack(out) {
+    out.push({ d: -1e6 + 1.2, layer: 0, draw: (ctx) => {
+      B(ctx, -OT, -OT, W + OT, OT, 2, Z.wall, SN.mid, { top: SN.top, left: SN.mid, right: SN.side });
+      B(ctx, -OT, 0, OT, H, 2, Z.wall, SN.mid, { top: SN.top, left: SN.side, right: SN.mid });
+      for (const [ax, a0, a1, k, o] of OUTER) {
+        if (k !== 'win') continue;
+        for (let a = a0; a < a1 - 0.01; a += 1 / 24) { const hh = 1 + Math.round(hash(Math.round(a * 48), o.z0) * 2); F(ctx, ax, 0.01, a, Math.min(a1, a + 1 / 24 + 0.002), o.z0, o.z0 + hh, a % 0.25 < 0.05 ? SN.top : SN.mid); }
+      }
+      garland(ctx, 'y', 0.02, 11.3, 26.7, 69, 9);
+      wreath(ctx, 'y', 0.02, 8.4, 46);
+    } });
+  }
+  function garland(c, ax, k, a0, a1, z, n) {         // evergreen swags between little red bows, a few warm beads
+    const at = (u, zz) => (ax === 'y' ? isoF(u, k, zz) : isoF(k, u, zz)), step = (a1 - a0) / n;
+    for (let s = 0; s < n; s++) {
+      for (let q = 0; q <= 24; q++) {
+        const t = q / 24, p = at(a0 + (s + t) * step, z - Math.sin(t * Math.PI) * 4);
+        P.rect(c, p[0], p[1], 2, 2, q % 3 ? '#2f5a3a' : '#467a4e');
+        if (q % 6 === 3) PX(c, p[0] + 1, p[1] + 2, ['#ffd27a', '#e8643c', '#fff0c8'][(s + q) % 3]);
+      }
+      const h = at(a0 + s * step, z); P.rect(c, h[0] - 1, h[1] - 2, 3, 2, '#c8402f');
+    }
+    const h = at(a1, z); P.rect(c, h[0] - 1, h[1] - 2, 3, 2, '#c8402f');
+  }
+  function wreath(c, ax, k, a, z) {                   // a small evergreen wreath with red berries and a bow, flat on a wall
+    const at = (u, zz) => (ax === 'y' ? isoF(u, k, zz) : isoF(k, u, zz));
+    for (let t = 0; t < 6.2832; t += 0.3) { const p = at(a + Math.cos(t) * 0.2, z + Math.sin(t) * 5); P.ellipse(c, p[0], p[1], 2, 1.8, ((t * 10) | 0) % 3 ? '#2f5a3a' : '#467a4e'); }
+    for (let t = 0.3; t < 6.2832; t += 1.1) { const p = at(a + Math.cos(t) * 0.2, z + Math.sin(t) * 5); PX(c, p[0], p[1], '#e0503f'); }
+    const b = at(a, z - 5); P.rect(c, b[0] - 2, b[1] - 1, 4, 2, '#c8402f'); PX(c, b[0] - 2, b[1] + 1, '#a8352a'); PX(c, b[0] + 1, b[1] + 1, '#a8352a');
+  }
+  function hedgeSnow(c, x0, y0, x1, y1, hh, seed) {  // a soft cap of snow, drooping a little over the edges
+    TOP(c, x0 + 0.02, y0 + 0.02, x1 - 0.02, y1 - 0.02, hh + 1, SN.mid);
+    const rs = SC.rng(seed * 3 + 11);
+    for (let q = 0; q < 18; q++) { const p = isoF(x0 + 0.05 + rs() * (x1 - x0 - 0.1), y0 + 0.05 + rs() * (y1 - y0 - 0.1), hh + 1); P.ellipse(c, p[0], p[1] - 1, 2.6, 1.4, q & 1 ? SN.top : SN.mid); }
+    for (let q = 0; q < 12; q++) { const p = isoF(x0 + rs() * (x1 - x0), y1, hh - rs() * 2); P.ellipse(c, p[0], p[1], 2.1, 1.3, SN.side); }
+    for (let q = 0; q < 8; q++) { const p = isoF(x1, y0 + rs() * (y1 - y0), hh - rs() * 2); P.ellipse(c, p[0], p[1], 2, 1.3, SN.dim); }
+  }
+  function snowCap(c, x0, y0, x1, y1, h, seed, side) {   // snow along a wall top, a few icicles on the street side
+    B(c, x0, y0, x1 - x0, y1 - y0, 2, h, SN.mid, { top: SN.top, left: SN.mid, right: SN.side });
+    const rr = SC.rng(seed * 7 + 3);
+    for (let q = 0; q < 4; q++) { const u = rr(), p = side === 'S' ? isoF(x0 + u * (x1 - x0), (y0 + y1) / 2, h + 2) : isoF((x0 + x1) / 2, y0 + u * (y1 - y0), h + 2); P.ellipse(c, p[0], p[1], 2.4, 1.2, SN.top); }
+    for (let q = 0; q < 3; q++) {
+      const u = 0.1 + rr() * 0.8, p = side === 'S' ? isoF(x0 + u * (x1 - x0), y1, h) : isoF(x1, y0 + u * (y1 - y0), h), L = 2 + Math.floor(rr() * 4);
+      P.rect(c, p[0], p[1], 1, L, 'rgba(206,220,244,0.8)'); PX(c, p[0], p[1] + L, 'rgba(240,246,255,0.9)');
+    }
+  }
+  function atticSnow(ctx, t) {                        // the attic in winter: drifts on the skylight and the round window, slow flakes
+    for (let x = ASKY.x0 + 0.02; x < ASKY.x1 - 0.02; x += 1 / 24) {
+      const p = slopeP(x, ASKY.s0 + 0.02), hh = 1 + Math.round(hash(Math.round(x * 24), 5) * 2);
+      P.rect(ctx, p[0], p[1] - hh, 1, hh, hh > 2 ? SN.top : SN.mid);
+    }
+    for (let a = -0.75; a <= 0.75; a += 0.04) {
+      const p = isoF(AX0 + 0.01, AWIN.y + a * AWIN.ry, AWIN.z - Math.sqrt(1 - a * a) * AWIN.rz);
+      P.rect(ctx, p[0], p[1] - 2, 1, 2 + (Math.abs(a) < 0.4 ? 1 : 0), SN.mid);
+    }
+    if (REDUCED || !rainOn) return;
+    const pa = ctx.globalAlpha; ctx.globalAlpha = pa * 0.85;
+    for (let k = 0; k < 12; k++) {
+      const ph = (t * 0.16 + k * 0.371) % 1, u = ((k * 0.618) % 1) * 1.7 - 0.85 + Math.sin(t * 1.3 + k * 2) * 0.07, v = 0.95 - ph * 1.9;
+      if (u * u + v * v > 0.8) continue;
+      const p = isoF(AX0 + 0.01, AWIN.y + u * AWIN.ry, AWIN.z + v * AWIN.rz); P.rect(ctx, p[0], p[1], 1, 1, k % 3 ? '#dfe6f8' : '#ffffff');
+    }
+    for (let k = 0; k < 9; k++) {
+      const ph = (t * 0.07 + k * 0.29) % 1, x = ASKY.x0 + 0.12 + ((k * 0.618) % 1) * 1.4, s = ASKY.s1 - 0.02 - ph * (ASKY.s1 - ASKY.s0 - 0.04);
+      const p = slopeP(x, s); P.rect(ctx, p[0], p[1], 1, 1, k & 1 ? '#e8eeff' : '#b8c4e4');
+    }
+    ctx.globalAlpha = pa;
+  }
+  // the lobby tree: a cached sprite (tub, four tiers of branches, tinsel, baubles, a star, two presents) and live lights
+  const TIERS = [[-12, -40, 17], [-26, -53, 14], [-39, -65, 10], [-51, -75, 6]], TBULBS = [];
+  let treeSpr = null;
+  function treeSprite() {
+    if (treeSpr) return treeSpr;
+    treeSpr = P.sprite('winter|tree', 84, 124, 42, 112, (c) => {
+      P.ellipse(c, 0, -1, 11, 5, 'rgba(10,6,4,0.35)');
+      for (let y = -9; y <= 0; y++) { const w = 7 + (y + 9) * 0.12; P.rect(c, -w, y - 1, w * 2, 1, y === -6 || y === -2 ? '#c9a04a' : y < -7 ? '#8a5a3a' : '#7a4c30'); }
+      P.ellipse(c, 0, -10, 7, 3, '#5a3a26'); P.rect(c, -2, -16, 4, 7, '#5a3a26');
+      for (const [yb, yt, rb] of TIERS) {
+        for (let y = yt; y <= yb; y++) {
+          const w = rb * (y - yt) / (yb - yt), xa = Math.round(-w), xb = Math.round(w);
+          P.rect(c, xa, y, xb - xa + 1, 1, '#2c5536');
+          P.rect(c, xa, y, Math.max(1, Math.round((xb - xa) * 0.42)), 1, '#3a6b45');        // lit from the upper left
+          if (y % 3 === 0 && w > 2) PX(c, xa + Math.round(w * 0.3), y, '#4f8a58');
+        }
+        for (let x = -rb + 1; x < rb; x += 3) P.ellipse(c, x + 0.5, yb + 0.5, 1.8, 1.2, x < 0 ? '#3a6b45' : '#24472d');
+      }
+      const swag = (x0, y0, x1, y1, sag) => { for (let q = 0; q <= 16; q += 2) { const t = q / 16; PX(c, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + Math.sin(t * Math.PI) * sag, '#e8c46a'); } };
+      for (let k = 0; k < 3; k++) { const [yb, yt, rb] = TIERS[k], y = yt + (yb - yt) * 0.62, w = rb * 0.62 - 1; swag(-w, y - 2, w, y + 1, 3 - (k >> 1)); }
+      const rr = SC.rng(1225), BC = ['#d2463c', '#e8c04a', '#5b8fd6', '#dfe6f0', '#c94f8a'];
+      for (let q = 0; q < 14; q++) {
+        const T = TIERS[q % 4], y = Math.round(T[1] + (T[0] - T[1]) * (0.45 + rr() * 0.5)), w = T[2] * (y - T[1]) / (T[0] - T[1]) - 2, x = Math.round((rr() * 2 - 1) * Math.max(0, w));
+        const col = BC[q % BC.length]; P.rect(c, x, y, 2, 2, col); PX(c, x, y, sh(col, 0.5));
+      }
+      for (const [dx, dy] of [[0, -4], [-1, -3], [0, -3], [1, -3], [-4, -2], [-3, -2], [-2, -2], [-1, -2], [0, -2], [1, -2], [2, -2], [3, -2], [4, -2],
+        [-2, -1], [-1, -1], [0, -1], [1, -1], [2, -1], [-2, 0], [-1, 0], [1, 0], [2, 0], [-3, 1], [-2, 1], [2, 1], [3, 1]]) PX(c, dx, -78 + dy, '#f2c14b');
+      PX(c, 0, -80, '#fff6c8'); PX(c, 0, -81, '#fff6c8'); PX(c, -1, -80, '#ffe28a');
+      P.box(c, 0.14, 0.18, 0.22, 0.22, 7, 0, '#b8423a', { top: '#d0574c', left: '#a33a32', right: '#8a2f29' });
+      F(c, 'y', 0.4, 0.23, 0.27, 0, 7, '#e8c46a'); F(c, 'x', 0.36, 0.27, 0.31, 0, 7, '#d2ad55'); TOP(c, 0.23, 0.18, 0.27, 0.4, 7.2, '#f0d27a');
+      P.box(c, -0.44, 0.22, 0.16, 0.16, 5, 0, '#3f7a5a', { top: '#4f9068', left: '#376b4f', right: '#2c5a41' });
+      TOP(c, -0.44, 0.28, -0.28, 0.32, 5.2, '#d84a3c');
+    });
+    const rb = SC.rng(77), BL = ['#fff1c4', '#ffc35a', '#ff7a66', '#8fe39a', '#86c2ff'];
+    TBULBS.length = 0;
+    for (const [yb, yt, r] of TIERS) {
+      const n = Math.max(2, Math.round(r / 2.6));
+      for (let q = 0; q < n; q++) { const f = 0.55 + rb() * 0.4, y = Math.round(yt + (yb - yt) * f), w = r * f - 1.5; TBULBS.push([Math.round((q / (n - 1) * 2 - 1) * w), y, BL[(q + TBULBS.length) % 5]]); }
+    }
+    return treeSpr;
+  }
+  function drawWinterTree(ctx, o) {
+    const p = isoF(o.i + 0.5, o.j + 0.5, 0), x = Math.round(p[0]), y = Math.round(p[1]);
+    P.blit(ctx, treeSprite(), x, y);
+    const tk = Math.floor(NOW / 450);
+    for (let b = 0; b < TBULBS.length; b++) {
+      const [bx, by, col] = TBULBS[b], on = REDUCED || hash(b * 7 + 3, tk + (b % 4)) > 0.28;
+      P.rect(ctx, x + bx, y + by, 1, 1, on ? col : '#4a4036');
+      if (on) PX(ctx, x + bx, y + by - 1, 'rgba(255,250,235,0.5)');
+    }
+  }
+  function doorWinter(c, h) {                         // snow on the door's lintel and pillars, a garland under the awning
+    snowCap(c, -0.02, 0, 2.02, OT, h, 999, 'S');
+    garland(c, 'y', OT + 0.74, -0.08, 2.08, 45, 3);
+  }
   function gardenOpen(x, y) { const t = idx(x | 0, y | 0); return zone[t] === ZG && (kind[t] === K_FLOOR || kind[t] === K_BLOCK); }
   function openAir(x, y) {                         // 0 under a roof / in a wall; otherwise 1 (fading out with the outdoor margin)
     if (floorAt(x, y)) return 0;                     // the attic
@@ -1976,6 +2233,7 @@ window.SC = window.SC || {};
   }
   const WETC = [0, 0, 0], PUD = [27, 32, 44];
   function wetPx(col, k, x, y, sx, sy) {           // floor colour of an open-air pixel in the rain -> WETC
+    if (SEASON === 'winter') { snowPx(col, k, x, y, sx, sy); return; }
     let r = col[0] * k, g = col[1] * k, b = col[2] * k;
     if (hardAt(x, y) === 1) {
       r *= 0.86; g *= 0.88; b *= 0.93;
@@ -2007,6 +2265,7 @@ window.SC = window.SC || {};
   function band(key, d) { let b = BANDS.get(key); if (!b) { b = { d, list: [] }; BANDS.set(key, b); } return b.list; }
   function rainDrawables(out, v) {
     if (!rainOn || !v) return;
+    if (SEASON === 'winter') { snowDrawables(out, v); return; }
     rainLights();
     const t = NOW / 1000, dens = (REDUCED ? 0.14 : 0.36) * (0.86 + 0.14 * Math.sin(t / 47));
     for (const b of BANDS.values()) b.list.length = 0;
@@ -2073,6 +2332,7 @@ window.SC = window.SC || {};
       const p0 = ax === 'y' ? isoF(a0, 0, o.z1) : isoF(0, a0, o.z1), p1 = ax === 'y' ? isoF(a1, 0, o.z0) : isoF(0, a1, o.z0);
       DRIPS.push({ ax, a0, a1, z0: o.z0 + 3, z1: o.z1 - 2, n: Math.round((a1 - a0) * 7), bx0: Math.min(p0[0], p1[0]), bx1: Math.max(p0[0], p1[0]), by0: Math.min(p0[1], p1[1]) - 30, by1: Math.max(p0[1], p1[1]) + 30 });
     }
+    if (SEASON === 'winter') { windowSnow(out, v); return; }
     const t = NOW / 1000;
     for (const w of DRIPS) {
       if (w.bx1 < v.x0 || w.bx0 > v.x1 || w.by1 < v.y0 || w.by0 > v.y1) continue;
@@ -2097,7 +2357,7 @@ window.SC = window.SC || {};
   }
   // the lamp reflections shimmer as drops hit them
   function shimmer(ctx, v) {
-    if (!rainOn || !v) return;
+    if (!rainOn || !v || SEASON === 'winter') return;
     const t = NOW / 1000;
     for (let n = 0; n < LAMPR.length; n++) {
       const [gx, gy, hz, st] = LAMPR[n];
@@ -2117,7 +2377,7 @@ window.SC = window.SC || {};
   /* ================================================================== API */
   function init() {
     if (ready) return; ready = true;
-    buildFloor(); buildOuter(); buildDrawables(); buildLight();
+    readSeason(); buildFloor(); buildOuter(); buildDrawables(); buildLight();
   }
   function drawFloor(ctx, view) {
     init(); lastView = view || null;
@@ -2146,6 +2406,7 @@ window.SC = window.SC || {};
     const out = [];
     for (const it of ALL) if (!v || (it.bx1 >= v.x0 && it.bx0 <= v.x1 && it.by1 >= v.y0 && it.by0 <= v.y1)) out.push(it);
     rainDrawables(out, v); windowDrips(out, v);
+    if (SEASON === 'winter') winterBack(out);
     return out;
   }
   /* ================================================================== decorated beds: blankets + posters */
@@ -2408,6 +2669,7 @@ window.SC = window.SC || {};
   function atticInit() { if (!aFloor) { buildAtticFloor(); buildAtticBack(); buildAtticLight(); } }
   function atticRain(ctx) {                          // live rain in the round window and on the skylight
     const t = NOW / 1000, pa = ctx.globalAlpha;
+    if (SEASON === 'winter') { atticSnow(ctx, t); return; }
     if (REDUCED || !rainOn) return;
     ctx.globalAlpha = pa * 0.6;
     for (let k = 0; k < 14; k++) {
@@ -2451,6 +2713,9 @@ window.SC = window.SC || {};
     openAir: (x, y) => openAir(x, y),
     setRain: (on) => { rainOn = !!on; },
     raining: () => rainOn,
+    // winter decorations: 'none' | 'winter', saved per player; setSeason fires 'cafe:season' on document
+    get season() { return readSeason(); },
+    setSeason: (s) => setSeason(s),
     debugCut: () => ({ room: ZONES[cutRoom] ? ZONES[cutRoom].id : null, cut: CUTS.filter((w) => w.t > 0.5).length, total: CUTS.length }),
   };
 })(window.SC);

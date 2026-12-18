@@ -693,6 +693,8 @@ window.SC = window.SC || {};
   function focusTick(dt) {
     if (!me) return;
     const studying = me.pose === 'sit' && me.seat && me.seat.study && mode === 'focus' && !sleptOpen;
+    const shared = modsFirst('focusTimer');   // a shared table timer (js/study.js) replaces the pomodoro; its breaks count like pomodoro breaks
+    if (shared) { pomo.phase = 'focus'; pomo.t = 0; if (shared.phase === 'break' && mode === 'focus' && !sleptOpen) { grace = 0; return; } }
     // pomodoro breaks run whether you stay seated or stretch your legs
     if (pomo.on && pomo.phase === 'break' && mode === 'focus' && sessionSec >= 1 && !sleptOpen) {
       grace = 0; pomo.t += dt;
@@ -1425,6 +1427,8 @@ window.SC = window.SC || {};
     const el = $('timer'); el.hidden = mode !== 'focus' || !me;
     if (el.hidden) return;
     const studying = me.pose === 'sit' && me.seat && me.seat.study && !sleptOpen;
+    const sh = modsFirst('focusTimer');       // a shared table timer shows here instead of the pomodoro
+    if (sh && (studying || sh.phase === 'break')) { el.classList.remove('idle', 'paused'); el.classList.toggle('brk', sh.phase === 'break'); $('timerLabel').textContent = String(sh.label || ''); $('timerVal').textContent = fmtClock(sh.left); el.title = ''; return; }
     const brk = pomo.on && pomo.phase === 'break' && sessionSec >= 1;
     const paused = !studying && !brk && grace > 0 && sessionSec >= 1;
     el.classList.toggle('idle', !studying && !brk && !paused); el.classList.toggle('brk', brk); el.classList.toggle('paused', paused);
@@ -2620,6 +2624,7 @@ window.SC = window.SC || {};
     get me() { return me; }, get ents() { return ents; }, get clock() { return clock; }, get mode() { return mode; },
     get focusSec() { return focusSec; }, get sessionSec() { return sessionSec; }, get weekSec() { return weekSec; }, get weekId() { return weekId; },
     get streak() { return curStreak(); }, get beans() { return beans; },
+    get todaySec() { return streak.day === todayId() ? streak.daySec : 0; }, setTab: (t, toggle) => setTab(t, toggle),
     addBeans(n) { n = Math.floor(+n || 0); if (!n) return beans; beans = clamp(beans + n, 0, 1e7); saveBeans(); hudBeans(); return beans; },
     spendBeans(n) { n = Math.floor(+n || 0); if (n < 0 || beans < n) return false; beans -= n; saveBeans(); hudBeans(); return true; },
     get room() { return room; }, get myPeer() { return myPeer; }, get connected() { return connected; }, get sleptOpen() { return sleptOpen; },
