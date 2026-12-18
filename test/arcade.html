@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><link rel="stylesheet" href="../css/style.css">
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="../css/style.css"><link rel="stylesheet" href="../css/fun.css">
 <style>body{overflow:auto}</style></head>
 <body>
 <script src="../js/arcade.js"></script>
@@ -43,9 +43,11 @@
     // steer to food greedily for a while
     for (let k = 0; k < 60 * 25 && T.state === 'play'; k++) {
       const st = sg._state(), h = st.body[0], f = st.food;
-      if (f && k % 2 === 0) {
-        const want = f[0] > h[0] ? 'arrowright' : f[0] < h[0] ? 'arrowleft' : f[1] > h[1] ? 'arrowdown' : 'arrowup';
-        T.press(want);
+      if (f && k % 2 === 0) {               // greedy, but never into the rim or the line itself
+        const V = { arrowright: [1, 0], arrowleft: [-1, 0], arrowdown: [0, 1], arrowup: [0, -1] }, RV = { r: 'arrowleft', l: 'arrowright', d: 'arrowup', u: 'arrowdown' };
+        const safe = (kk) => { const x = h[0] + V[kk][0], y = h[1] + V[kk][1]; return kk !== RV[st.dir] && x >= 0 && y >= 0 && x < 20 && y < 15 && !st.body.slice(0, -1).some((b) => b[0] === x && b[1] === y); };
+        const pref = [f[0] > h[0] ? 'arrowright' : 'arrowleft', f[1] > h[1] ? 'arrowdown' : 'arrowup', 'arrowup', 'arrowright', 'arrowdown', 'arrowleft'];
+        const want = pref.find(safe); if (want) T.press(want);
       }
       T.step(1 / 60, 1);
     }
@@ -69,6 +71,77 @@
     let closed = null; A.close();
     if (q.get('shot') === 'title') { A.open('maze', {}); T.step(1 / 60, 1); return done(); }
     log('bestCb ' + bestCb);
+    // ---- Layer Cake: perfect drops widen the cake, an offset drop trims it, a miss ends it
+    A.open('stack', {}); ok(T.state === 'title', 'stack title');
+    T.press('arrowleft'); T.step(1 / 60, 1); T.release('arrowleft'); ok(T.state === 'title', 'arrows do not start a one-button game');
+    T.press(' '); T.step(1 / 60, 1); ok(T.state === 'play', 'stack playing');
+    const cg = T.game; let cs = cg._state();
+    ok(cs.layers === 0 && !!cs.cur && cs.top.w === 60, 'cake starts on its base layer');
+    const sp0 = cs.speed, off = () => { const s = cg._state(); return s.cur ? Math.abs(s.cur.x - s.top.x) : -1; };
+    const until = (f) => { for (let k = 0; k < 900; k++) { if (f()) return true; T.step(1 / 60, 1); } return false; };
+    for (let n = 0; n < 3; n++) { ok(until(() => off() >= 0 && off() <= 1.2), 'lined up ' + n); T.press(' '); T.step(1 / 60, 1); }
+    cs = cg._state(); ok(cs.layers === 3 && cs.top.w > 60, 'three perfect drops make it wider (w=' + cs.top.w + ')');
+    const w3 = cs.top.w; until(() => off() >= 9 && off() <= 12); T.press(' '); T.step(1 / 60, 1); cs = cg._state();
+    ok(cs.layers === 4 && cs.top.w < w3 - 6, 'the overhang falls off (w ' + w3 + ' -> ' + cs.top.w.toFixed(1) + ')');
+    ok(cs.speed > sp0, 'layers slide faster as the cake grows (' + sp0 + ' -> ' + cs.speed + ')');
+    if (q.get('shot') === 'stack') { for (let n = 0; n < 5; n++) { until(() => off() >= 0 && off() <= 3); T.press(' '); T.step(1 / 60, 1); } T.step(1 / 60, 20); return done(); }
+    const missed = until(() => { const s = cg._state(); return s.cur && (s.cur.x + s.cur.w < s.top.x - 1 || s.cur.x > s.top.x + s.top.w + 1); });
+    ok(missed, 'found a spot to miss'); T.press(' '); T.step(1 / 60, 120);
+    ok(T.state === 'over' && cg.score > 0, 'stack over with a score (' + T.state + ', ' + cg.score + ')');
+    log('stack layers ' + cs.layers + ' score ' + cg.score);
+    A.close();
+    // ---- Drip Drop: chase the coffee drips, dodge the ice; orders raise the level; misses end the shift
+    A.open('drip', {}); T.press(' '); T.step(1 / 60, 1); ok(T.state === 'play', 'drip playing');
+    const dg = T.game, lv0 = dg._state().level; let maxLv = lv0, iceSeen = false, caughtIce = 0, lives0 = dg._state().lives;
+    for (let k = 0; k < 60 * 70 && T.state === 'play'; k++) {
+      const s = dg._state(), fall = s.drops.filter((d) => d.falling).sort((a, b) => b.y - a.y);
+      const coffee = fall.find((d) => d.kind !== 'ice'), ice = fall.find((d) => d.kind === 'ice' && d.y > 60);
+      let tx = coffee ? coffee.x : s.glass.x;
+      if (ice && Math.abs(ice.x - tx) < 14) tx = coffee && Math.abs(coffee.x - ice.x) >= 14 ? coffee.x : ice.x + (ice.x < 84 ? 22 : -22);
+      T.pointer(tx); T.step(1 / 60, 1);
+      const s2 = dg._state(); maxLv = Math.max(maxLv, s2.level); if (s2.drops.some((d) => d.kind === 'ice')) iceSeen = true;
+      if (s2.lives < lives0) { caughtIce++; lives0 = s2.lives; }
+      if (q.get('shot') === 'drip' && s2.level >= 4) return done();
+    }
+    const ds = dg._state();
+    log('drip score ' + dg.score + ' served ' + ds.served + ' level ' + maxLv + ' lives ' + ds.lives + ' ice seen ' + iceSeen + ' lost ' + caughtIce);
+    ok(dg.score > 0 && ds.served >= 2 && maxLv >= lv0 + 2, 'drip served orders and levelled up');
+    ok(iceSeen, 'ice cubes show up from level 2');
+    T.pointer(0); for (let k = 0; k < 60 * 60 && T.state === 'play'; k++) T.step(1 / 60, 1);
+    T.step(1 / 60, 90); ok(T.state === 'over', 'missed drips end the shift (' + T.state + ')');
+    T.pointer(null); A.close();
+    // ---- Marshmallow Hop: steer to the next saucer up; the camera climbs; saucers spread out higher up
+    A.open('hop', {}); T.press(' '); T.step(1 / 60, 1); ok(T.state === 'play', 'hop playing');
+    const hg = T.game; let land = hg._state().p.y, lastVy = 0, tgt = null, maxClimb = 0, sawMove = false, sawBiscuit = false;
+    for (let k = 0; k < 60 * 60 && T.state === 'play'; k++) {
+      const s = hg._state(), p = s.p;
+      if (lastVy > 0 && p.vy < 0) { land = p.y; tgt = null; }
+      lastVy = p.vy;
+      const solid = s.plats.filter((pl) => !pl.falling && pl.kind !== 'biscuit');
+      if (!tgt) tgt = solid.filter((pl) => pl.y < land - 4 && pl.y > land - 40).sort((a, b) => b.y - a.y)[0] || null;
+      if (p.vy > 0 && (!tgt || tgt.y < p.y - 1)) {   // falling past it: take the nearest saucer we can still reach below
+        tgt = solid.filter((pl) => pl.y >= p.y && Math.abs(pl.x + pl.w / 2 - p.x) < 20 + (pl.y - p.y) * 0.9).sort((a, b) => a.y - b.y)[0] || tgt;
+      }
+      if (tgt) {                                       // steer the short way round (the screen wraps)
+        const cur = s.plats.find((pl) => Math.abs(pl.y - tgt.y) < 0.01 && pl.kind === tgt.kind) || tgt;
+        let dx = cur.x + cur.w / 2 - p.x; if (dx > 88) dx -= 176; else if (dx < -88) dx += 176; T.pointer(p.x + dx);
+      }
+      T.step(1 / 60, 1);
+      const s2 = hg._state(); maxClimb = Math.max(maxClimb, s2.climb);
+      if (s2.plats.some((pl) => pl.kind === 'move')) sawMove = true; if (s2.plats.some((pl) => pl.kind === 'biscuit')) sawBiscuit = true;
+      if (q.get('shot') === 'hop' && s2.climb > 500) return done();
+    }
+    log('hop climb ' + Math.round(maxClimb) + ' score ' + hg.score + ' state ' + T.state + ' moving ' + sawMove + ' biscuits ' + sawBiscuit + ' camY ' + Math.round(hg._state().camY));
+    ok(maxClimb > 300 && hg.score > 75, 'hop climbed (' + Math.round(maxClimb) + ')');
+    ok(sawMove, 'sliding saucers show up higher up');
+    T.pointer(null); T.press('arrowleft'); for (let k = 0; k < 60 * 90 && T.state === 'play'; k++) { T.step(1 / 60, 1); if (k % 60 === 0) { T.release('arrowleft'); T.press(k % 120 ? 'arrowleft' : 'arrowright'); } }
+    log('hop after letting go: ' + T.state);
+    A.close();
+    // events: open / start / over / close reach listeners, with the machine id
+    const evs = []; const off2 = A.on((e) => evs.push(e.type + ':' + e.id + ':' + e.machine));
+    A.open('stack', { machine: 'cab-test' }); T.press(' '); T.step(1 / 60, 1); T.step(1 / 60, 30); T.press(' '); T.step(1 / 60, 30); T.press(' '); T.step(1 / 60, 200); A.close(); off2();
+    log('events ' + evs.join(' '));
+    ok(evs[0] === 'open:stack:cab-test' && evs.indexOf('start:stack:cab-test') > 0 && evs.indexOf('over:stack:cab-test') > 0 && evs[evs.length - 1] === 'close:stack:cab-test', 'arcade events');
   } catch (e) { fails++; log('EXC ' + e.stack); }
   function done() { log(fails ? 'FAILED ' + fails : 'ALL OK'); }
   done();
